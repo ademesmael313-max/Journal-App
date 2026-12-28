@@ -152,7 +152,7 @@ object PnlCalendarCalculator {
             slicesByDate.entries
                 .filter { it.key < date }
                 .fold(BigDecimal.ZERO) { acc, entry ->
-                    entry.value.fold(acc, BigDecimal::add)
+                    entry.value.fold(acc) { total, slice -> total.add(slice.netPnl, MC) }
                 }
 
         fun percentOf(pnl: BigDecimal, balanceAtStart: BigDecimal): BigDecimal? =
@@ -166,12 +166,12 @@ object PnlCalendarCalculator {
 
         fun dayResult(date: LocalDate): CalendarDayResult {
             val slices = slicesByDate[date].orEmpty().sortedBy { it.executedAt }
-            val netPnl = slices.fold(BigDecimal.ZERO, BigDecimal::add)
+            val netPnl = slices.fold(BigDecimal.ZERO) { total, slice -> total.add(slice.netPnl, MC) }
                 .setScale(2, RoundingMode.HALF_UP)
             val definedR = slices.mapNotNull { it.rMultiple }
             val portionsByTrade = slices.groupBy { it.tradeId }
                 .values
-                .map { portions -> portions.fold(BigDecimal.ZERO, BigDecimal::add) }
+                .map { portions -> portions.fold(BigDecimal.ZERO) { total, slice -> total.add(slice.netPnl, MC) } }
             val startBalance = startingBalance.add(realizedBefore(date), MC)
             return CalendarDayResult(
                 date = date,

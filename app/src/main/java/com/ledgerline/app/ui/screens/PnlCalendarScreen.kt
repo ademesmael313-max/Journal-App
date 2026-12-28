@@ -667,6 +667,7 @@ private fun MonthStatCards(calendar: PnlCalendarMonth, state: PnlCalendarUiState
         }
     }
 
+    @Composable
     fun colorFor(day: CalendarDayResult?): Color {
         if (day == null || state.hideAmounts) return MaterialTheme.colorScheme.onSurface
         val signed = when (state.viewMode) {

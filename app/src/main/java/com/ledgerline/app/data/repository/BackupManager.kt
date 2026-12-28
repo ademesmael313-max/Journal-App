@@ -309,6 +309,7 @@ class BackupManager @Inject constructor(
                 .toMutableMap()
             val tagsByKey = repository.observeTags().firstOrNull().orEmpty()
                 .associateBy { "${it.category.name}:${it.name.lowercase()}" }
+                .mapValues { it.value.id }
                 .toMutableMap()
 
             var imported = 0

@@ -123,10 +123,8 @@ fun LedgerlineNavHost(
         modifier = modifier,
         enterTransition = { tabEnter },
         exitTransition = { tabExit },
-        popEnterTransition = { tabEnter },
-        popExitTransition = { tabExit },
-        predictivePopEnterTransition = { pushPopEnter },
-        predictivePopExitTransition = { pushPopExit },
+        popEnterTransition = { pushPopEnter },
+        popExitTransition = { pushPopExit },
     ) {
             composable<Route.Today> {
                 TodayScreen(
