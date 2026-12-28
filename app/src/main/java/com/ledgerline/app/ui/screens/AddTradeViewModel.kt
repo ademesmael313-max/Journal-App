@@ -323,6 +323,12 @@ class AddTradeViewModel @Inject constructor(
         val rules = selectedSetup?.rules.orEmpty()
         val checklistTotal = rules.size
         val checklistMet = state.checkedRuleIndexes.count { it in rules.indices }
+        // Rule Streaks snapshot: freeze today's rule texts + outcomes with the
+        // trade so later setup edits never rewrite history. Every save from
+        // trade entry rates the trade (legacy trades stay unrated until edited).
+        val failedRulesSnapshot = rules.filterIndexed { index, _ ->
+            index !in state.checkedRuleIndexes
+        }
 
         _uiState.update { it.copy(isSaving = true, errorMessage = null) }
         viewModelScope.launch {
@@ -352,6 +358,11 @@ class AddTradeViewModel @Inject constructor(
                 notes = state.notes.trim(),
                 checklistMet = checklistMet,
                 checklistTotal = checklistTotal,
+                isRuleRated = true,
+                ruleHasSetup = selectedSetup != null,
+                ruleSnapshotTotal = checklistTotal,
+                ruleSnapshotMet = checklistMet,
+                failedRulesSnapshot = failedRulesSnapshot,
             )
             repository.saveTrade(
                 trade = entity,

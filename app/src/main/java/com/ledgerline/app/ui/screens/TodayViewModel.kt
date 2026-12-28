@@ -9,6 +9,9 @@ import com.ledgerline.app.data.local.entity.TradeStatus
 import com.ledgerline.app.data.repository.JournalRepository
 import com.ledgerline.app.data.repository.SettingsRepository
 import com.ledgerline.app.data.repository.toMetrics
+import com.ledgerline.app.data.repository.toStreakInput
+import com.ledgerline.app.domain.streak.DayStatus
+import com.ledgerline.app.domain.streak.RuleStreakCalculator
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -43,6 +46,12 @@ data class TodayUiState(
     val lossLimitAmount: BigDecimal? = null,
     /** Percent of the daily limit consumed by today's losses (0 when net >= 0). */
     val lossUsedPercent: BigDecimal = BigDecimal.ZERO,
+    // ---- Rule Streaks ----
+    val currentStreak: Int = 0,
+    val bestStreak: Int = 0,
+    val todayStreakStatus: DayStatus = DayStatus.IN_PROGRESS,
+    /** A milestone (5/10/20/50) just reached and not yet celebrated. */
+    val pendingMilestone: Int? = null,
     val mood: DailyMood = DailyMood.CALM,
     val disciplineScore: Int = 3,
     val lesson: String = "",
@@ -150,8 +159,70 @@ class TodayViewModel @Inject constructor(
                     lossUsedPercent = usedPercent,
                 )
             }.collect { merged ->
-                _uiState.value = merged
+                // Preserve streak fields owned by the streak collector below.
+                _uiState.update { current ->
+                    merged.copy(
+                        currentStreak = current.currentStreak,
+                        bestStreak = current.bestStreak,
+                        todayStreakStatus = current.todayStreakStatus,
+                        pendingMilestone = current.pendingMilestone,
+                    )
+                }
             }
+        }
+
+        // Rule Streaks: recompute whenever trades, reviews, account, the loss
+        // limit, or seen milestones change (covers add/edit/delete recalc).
+        viewModelScope.launch {
+            combine(
+                repository.observeAllTrades(),
+                repository.observeAllDailyReviews(),
+                repository.observePrimaryAccount(),
+                settingsRepository.dailyLossLimitPercent,
+                settingsRepository.seenStreakMilestones,
+            ) { trades, reviews, account, lossLimitPercent, seenMilestones ->
+                val zone = ZoneId.systemDefault()
+                val todayNow = LocalDate.now(zone)
+                val startingBalance = account?.startingBalance ?: BigDecimal("10000.00")
+                val limitAmount = if (lossLimitPercent > BigDecimal.ZERO) {
+                    startingBalance
+                        .multiply(lossLimitPercent)
+                        .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP)
+                } else {
+                    null
+                }
+                val result = RuleStreakCalculator.calculate(
+                    trades = trades.map { it.toStreakInput() },
+                    reviewDates = reviews.map { it.date }.toSet(),
+                    dailyLossLimitAmount = limitAmount,
+                    zone = zone,
+                    today = todayNow,
+                    windowStart = todayNow,
+                )
+                Triple(result, seenMilestones, todayNow)
+            }.collect { (result, seenMilestones, _) ->
+                val newMilestone = RuleStreakCalculator.MILESTONES.firstOrNull { milestone ->
+                    milestone == result.currentStreak && milestone !in seenMilestones
+                }
+                _uiState.update { state ->
+                    state.copy(
+                        currentStreak = result.currentStreak,
+                        bestStreak = result.bestStreak,
+                        todayStreakStatus = result.todayStatus,
+                        pendingMilestone = newMilestone ?: state.pendingMilestone,
+                    )
+                }
+            }
+        }
+    }
+
+    /** Marks a milestone as celebrated so its animation shows only once. */
+    fun acknowledgeMilestone(milestone: Int) {
+        _uiState.update { state ->
+            if (state.pendingMilestone == milestone) state.copy(pendingMilestone = null) else state
+        }
+        viewModelScope.launch {
+            settingsRepository.addSeenStreakMilestone(milestone)
         }
     }
 
