@@ -1,0 +1,72 @@
+package com.ledgerline.app.ui.navigation
+
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.toRoute
+import com.ledgerline.app.ui.screens.AddTradeScreen
+import com.ledgerline.app.ui.screens.InsightsScreen
+import com.ledgerline.app.ui.screens.JournalScreen
+import com.ledgerline.app.ui.screens.PlaybookScreen
+import com.ledgerline.app.ui.screens.TodayScreen
+
+private const val FADE_THROUGH_DURATION_MS = 210
+
+@Composable
+fun LedgerlineNavHost(
+    navController: NavHostController,
+    animationsEnabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val tabEnter: EnterTransition = if (animationsEnabled) {
+        fadeIn(animationSpec = tween(FADE_THROUGH_DURATION_MS)) +
+            scaleIn(initialScale = 0.96f, animationSpec = tween(FADE_THROUGH_DURATION_MS))
+    } else {
+        EnterTransition.None
+    }
+    val tabExit: ExitTransition = if (animationsEnabled) {
+        fadeOut(animationSpec = tween(150)) +
+            scaleOut(targetScale = 0.98f, animationSpec = tween(150))
+    } else {
+        ExitTransition.None
+    }
+
+    NavHost(
+        navController = navController,
+        startDestination = Route.Today,
+        modifier = modifier,
+        enterTransition = { tabEnter },
+        exitTransition = { tabExit },
+        popEnterTransition = { tabEnter },
+        popExitTransition = { tabExit },
+    ) {
+        composable<Route.Today> {
+            TodayScreen()
+        }
+        composable<Route.Journal> {
+            JournalScreen()
+        }
+        composable<Route.Insights> {
+            InsightsScreen()
+        }
+        composable<Route.Playbook> {
+            PlaybookScreen()
+        }
+        composable<Route.AddTrade> { backStackEntry ->
+            val args = backStackEntry.toRoute<Route.AddTrade>()
+            AddTradeScreen(
+                tradeId = args.tradeId,
+                onBack = { navController.popBackStack() },
+            )
+        }
+    }
+}

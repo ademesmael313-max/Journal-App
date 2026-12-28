@@ -1,0 +1,26 @@
+package com.ledgerline.app.ui.navigation
+
+import kotlinx.serialization.Serializable
+
+/**
+ * Type-safe Navigation Compose routes for Ledgerline.
+ */
+sealed interface Route {
+    @Serializable
+    data object Today : Route
+
+    @Serializable
+    data object Journal : Route
+
+    @Serializable
+    data object Insights : Route
+
+    @Serializable
+    data object Playbook : Route
+
+    @Serializable
+    data class AddTrade(val tradeId: Long? = null) : Route
+
+    @Serializable
+    data class TradeDetail(val tradeId: Long) : Route
+}
