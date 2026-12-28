@@ -22,6 +22,8 @@ data class SettingsUiState(
     val lockEnabled: Boolean = false,
     val biometricAvailable: Boolean = false,
     val dynamicColorEnabled: Boolean = false,
+    /** Effective value: explicit toggle, or follows app lock when unset. */
+    val widgetHideAmounts: Boolean = false,
     val lossLimitText: String = "",
     val lossLimitError: String? = null,
     val isBusy: Boolean = false,
@@ -55,6 +57,11 @@ class SettingsViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            settingsRepository.widgetHideAmounts.collect { hideAmounts ->
+                _uiState.update { it.copy(widgetHideAmounts = hideAmounts) }
+            }
+        }
+        viewModelScope.launch {
             var initializedLossLimit = false
             settingsRepository.dailyLossLimitPercent.collect { percent ->
                 if (!initializedLossLimit) {
@@ -62,6 +69,12 @@ class SettingsViewModel @Inject constructor(
                     _uiState.update { it.copy(lossLimitText = percent.toPlainString()) }
                 }
             }
+        }
+    }
+
+    fun setWidgetHideAmounts(hideAmounts: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setWidgetHideAmounts(hideAmounts)
         }
     }
 

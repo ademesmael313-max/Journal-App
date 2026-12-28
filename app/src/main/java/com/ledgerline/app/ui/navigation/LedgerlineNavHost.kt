@@ -44,6 +44,7 @@ private const val POP_DURATION_MS = 200
 fun LedgerlineNavHost(
     navController: NavHostController,
     animationsEnabled: Boolean,
+    widgetContainerTransform: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val tabEnter: EnterTransition = if (animationsEnabled) {
@@ -76,6 +77,36 @@ fun LedgerlineNavHost(
     }
     val pushPopExit: ExitTransition = if (animationsEnabled) {
         fadeOut(animationSpec = tween(POP_DURATION_MS)) +
+            slideOutVertically(animationSpec = tween(POP_DURATION_MS)) { it / 12 }
+    } else {
+        ExitTransition.None
+    }
+
+    // Container transform for trade entry opened from the home widget
+    // (Glance widgets can't animate shared elements, so the transform
+    // happens here, in-app, as entry opens).
+    val containerEnter: EnterTransition = if (animationsEnabled) {
+        fadeIn(animationSpec = tween(PUSH_DURATION_MS)) +
+            scaleIn(initialScale = 0.85f, animationSpec = tween(PUSH_DURATION_MS)) +
+            slideInVertically(animationSpec = tween(PUSH_DURATION_MS)) { it / 12 }
+    } else {
+        EnterTransition.None
+    }
+    val containerExit: ExitTransition = if (animationsEnabled) {
+        fadeOut(animationSpec = tween(200)) +
+            scaleOut(targetScale = 0.92f, animationSpec = tween(200))
+    } else {
+        ExitTransition.None
+    }
+    val containerPopEnter: EnterTransition = if (animationsEnabled) {
+        fadeIn(animationSpec = tween(POP_DURATION_MS)) +
+            scaleIn(initialScale = 0.92f, animationSpec = tween(POP_DURATION_MS))
+    } else {
+        EnterTransition.None
+    }
+    val containerPopExit: ExitTransition = if (animationsEnabled) {
+        fadeOut(animationSpec = tween(POP_DURATION_MS)) +
+            scaleOut(targetScale = 0.85f, animationSpec = tween(POP_DURATION_MS)) +
             slideOutVertically(animationSpec = tween(POP_DURATION_MS)) { it / 12 }
     } else {
         ExitTransition.None
@@ -123,10 +154,10 @@ fun LedgerlineNavHost(
             )
         }
         composable<Route.AddTrade>(
-            enterTransition = { pushEnter },
-            exitTransition = { pushExit },
-            popEnterTransition = { pushPopEnter },
-            popExitTransition = { pushPopExit },
+            enterTransition = { if (widgetContainerTransform) containerEnter else pushEnter },
+            exitTransition = { if (widgetContainerTransform) containerExit else pushExit },
+            popEnterTransition = { if (widgetContainerTransform) containerPopEnter else pushPopEnter },
+            popExitTransition = { if (widgetContainerTransform) containerPopExit else pushPopExit },
         ) { backStackEntry ->
             val args = backStackEntry.toRoute<Route.AddTrade>()
             AddTradeScreen(

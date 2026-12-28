@@ -35,6 +35,21 @@ class SettingsRepository @Inject constructor(
     }
 
     /**
+     * Whether home-screen widget amounts are hidden (percentages only).
+     * Null in storage means "follow the app lock": the effective value is
+     * ON whenever the app lock is enabled, until the user toggles it
+     * explicitly in Settings (an explicit choice always wins).
+     */
+    val widgetHideAmounts: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_WIDGET_HIDE_AMOUNTS]
+            ?: (prefs[KEY_APP_LOCK_ENABLED] ?: false)
+    }
+
+    suspend fun setWidgetHideAmounts(hideAmounts: Boolean) {
+        dataStore.edit { prefs -> prefs[KEY_WIDGET_HIDE_AMOUNTS] = hideAmounts }
+    }
+
+    /**
      * Daily loss limit as a percent of the account starting balance
      * (e.g. "2" = 2%). Defaults to 2%; a stored "0" disables the meter.
      */
@@ -86,6 +101,7 @@ class SettingsRepository @Inject constructor(
 
     private companion object {
         val KEY_APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
+        val KEY_WIDGET_HIDE_AMOUNTS = booleanPreferencesKey("widget_hide_amounts")
         val KEY_DAILY_LOSS_LIMIT_PERCENT = stringPreferencesKey("daily_loss_limit_percent")
         val KEY_DYNAMIC_COLOR_ENABLED = booleanPreferencesKey("dynamic_color_enabled")
         val KEY_SEEN_STREAK_MILESTONES = stringPreferencesKey("seen_streak_milestones")

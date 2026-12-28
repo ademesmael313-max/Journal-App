@@ -1,6 +1,7 @@
 package com.ledgerline.app
 
 import android.animation.ValueAnimator
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -42,6 +43,7 @@ import com.ledgerline.app.ui.navigation.Route
 import com.ledgerline.app.ui.navigation.TopLevelDestination
 import com.ledgerline.app.ui.screens.LockScreen
 import com.ledgerline.app.ui.theme.LedgerlineTheme
+import com.ledgerline.app.widget.WidgetIntents
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -51,9 +53,17 @@ class MainActivity : FragmentActivity() {
     @Inject
     lateinit var settingsRepository: SettingsRepository
 
+    /**
+     * Pending widget deep link ("today" / "add_trade"). Read by
+     * LedgerlineRoot, which only composes after the app lock gate passes —
+     * so widget taps are always authenticated first when the lock is on.
+     */
+    private var widgetDestination by mutableStateOf<String?>(null)
+
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        widgetDestination = intent?.getStringExtra(WidgetIntents.EXTRA_DESTINATION)
         enableEdgeToEdge()
         setContent {
             val windowSizeClass = calculateWindowSizeClass(this)
@@ -74,10 +84,18 @@ class MainActivity : FragmentActivity() {
                     LedgerlineRoot(
                         useRail = useRail,
                         animationsEnabled = animationsEnabled,
+                        widgetDestination = widgetDestination,
+                        onWidgetDestinationConsumed = { widgetDestination = null },
                     )
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        widgetDestination = intent.getStringExtra(WidgetIntents.EXTRA_DESTINATION)
     }
 }
 
@@ -204,10 +222,40 @@ private fun showBiometricPrompt(
 private fun LedgerlineRoot(
     useRail: Boolean,
     animationsEnabled: Boolean,
+    widgetDestination: String?,
+    onWidgetDestinationConsumed: () -> Unit,
 ) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
+
+    // Widget deep links: navigate once (post-unlock, since this root only
+    // composes behind the lock gate). Trade entry gets a container-style
+    // transform (Glance itself only supports simple animations).
+    var widgetContainerTransform by remember { mutableStateOf(false) }
+    LaunchedEffect(widgetDestination) {
+        when (widgetDestination) {
+            WidgetIntents.DEST_ADD_TRADE -> {
+                widgetContainerTransform = true
+                navController.navigate(Route.AddTrade())
+                onWidgetDestinationConsumed()
+            }
+            WidgetIntents.DEST_TODAY -> {
+                navController.navigate(Route.Today) {
+                    popUpTo(navController.graph.findStartDestination().id) {
+                        inclusive = false
+                    }
+                    launchSingleTop = true
+                }
+                onWidgetDestinationConsumed()
+            }
+        }
+    }
+    LaunchedEffect(currentDestination) {
+        if (currentDestination?.hasRoute(Route.AddTrade::class) != true) {
+            widgetContainerTransform = false
+        }
+    }
 
     val activeTopLevel = TopLevelDestination.entries.firstOrNull { destination ->
         currentDestination?.hasRoute(destination.route::class) == true
@@ -259,6 +307,7 @@ private fun LedgerlineRoot(
             LedgerlineNavHost(
                 navController = navController,
                 animationsEnabled = animationsEnabled,
+                widgetContainerTransform = widgetContainerTransform,
                 modifier = Modifier
                     .weight(1f)
                     .padding(innerPadding),

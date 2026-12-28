@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Static host preview for the widget picker (medium size sketch). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="190dp"
+    android:viewportWidth="320"
+    android:viewportHeight="190">
+
+    <path
+        android:fillColor="#11151A"
+        android:pathData="M0,0h320v190h-320z" />
+
+    <!-- Brand label -->
+    <path
+        android:fillColor="#9AA6B2"
+        android:pathData="M16,18h84v7h-84z" />
+
+    <!-- Add button -->
+    <path
+        android:fillColor="#2DD4BF"
+        android:pathData="M276,12h30v30h-30z" />
+    <path
+        android:fillColor="#06201D"
+        android:pathData="M288,21h6v12h-6zM285,24h12v6h-12z" />
+
+    <!-- Account line -->
+    <path
+        android:fillColor="#57606A"
+        android:pathData="M16,52h120v8h-120z" />
+
+    <!-- P&L value -->
+    <path
+        android:fillColor="#3FB950"
+        android:pathData="M16,72h150v22h-150z" />
+
+    <!-- Loss-limit bar -->
+    <path
+        android:fillColor="#1E252D"
+        android:pathData="M16,118h288v10h-288z" />
+    <path
+        android:fillColor="#2DD4BF"
+        android:pathData="M16,118h196v10h-196z" />
+
+    <!-- Counts row -->
+    <path
+        android:fillColor="#57606A"
+        android:pathData="M16,148h110v9h-110z" />
+    <path
+        android:fillColor="#57606A"
+        android:pathData="M230,148h74v9h-74z" />
+</vector>
