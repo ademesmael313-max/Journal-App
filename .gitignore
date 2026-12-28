@@ -1,0 +1,19 @@
+# Gradle / Android
+.gradle/
+build/
+app/build/
+local.properties
+.externalNativeBuild/
+.cxx/
+captures/
+.idea/
+*.iml
+
+# Release signing secrets — never commit (see keystore.properties.example)
+keystore.properties
+*.jks
+*.keystore
+
+# Compiled Room schemas are generated at build time but also committed for
+# review; keep them tracked. OS noise:
+.DS_Store

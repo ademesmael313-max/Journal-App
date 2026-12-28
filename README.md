@@ -1,1 +1,99 @@
-# Journal-App
+# Ledgerline
+
+A private, **100% offline** Android trading journal. No account, no backend,
+no analytics — and no `INTERNET` permission. Your trades never leave the
+device unless you explicitly export a backup.
+
+## Features
+
+- **Trade entry** — partial fills (multiple entries/exits), planned vs. actual
+  prices, fees, contract multiplier/FX conversion, live P&L + R-multiple
+  preview, and a built-in position-size calculator.
+- **Journal** — searchable timeline grouped by day, filters, swipe-to-edit /
+  swipe-to-delete with Undo.
+- **Insights** — equity curve (drag to scrub), drawdown chart, 30-day P&L
+  calendar, breakdowns by setup/symbol/weekday/hour/emotion, and a dashed
+  "what-if excluding symbol" hindsight overlay.
+- **Playbook** — define setups with rules checklists and track each setup's
+  real win rate / avg R / net P&L; attach example chart screenshots; a tag
+  library (emotion, mistake, market condition) auto-seeded with starter tags.
+- **Today** — today's P&L, open trades, a daily **loss-limit meter**, and a
+  daily review (mood, discipline score, lesson, pre-market checklist).
+- **Screenshots** — attach chart images to trades (BEFORE/DURING/AFTER) and
+  setups (EXAMPLE) via the system photo picker; stored privately on-device.
+- **Backup & restore** — full `.zip` backup (database + screenshots) and
+  trades CSV import/export, via the system file picker (Settings → Backup & data).
+- **App lock (optional)** — biometric / device-credential gate that re-locks
+  when the app is backgrounded (Settings → Security). Never locks you out when
+  no authenticator is enrolled.
+- **Exact money math** — `BigDecimal` everywhere for prices/P&L; P&L is always
+  shown with color **and** sign **and** icon, never color alone.
+
+## Tech stack
+
+Kotlin · Jetpack Compose + Material 3 · single Activity · MVVM/UDF
+(StateFlow) · Room (exported schema v1) · DataStore · Hilt · WorkManager ·
+Navigation Compose (type-safe routes) · Gradle Kotlin DSL + version catalog ·
+minSdk 26 / targetSdk 35.
+
+## Building
+
+Prerequisites: JDK 17 and the Android SDK (API 35). Easiest path: open the
+project in Android Studio and let it sync, or use the Gradle wrapper from a
+terminal.
+
+### Debug APK (quickest way to try it)
+
+```bash
+./gradlew assembleDebug
+# → app/build/outputs/apk/debug/app-debug.apk
+```
+
+Install it with Android Studio's Run button, `adb install app/build/outputs/apk/debug/app-debug.apk`,
+or copy the APK to a device.
+
+### Signed release APK
+
+1. Generate a keystore **once** (keep it safe — losing it means you can't
+   update the app under the same identity):
+
+   ```bash
+   keytool -genkeypair -v -keystore ledgerline-release.jks -alias ledgerline \
+           -keyalg RSA -keysize 2048 -validity 10000
+   ```
+
+2. Copy `keystore.properties.example` to `keystore.properties` (repo root) and
+   fill in your passwords. Both `keystore.properties` and `*.jks` are
+   git-ignored; never commit them.
+
+3. Build:
+
+   ```bash
+   ./gradlew assembleRelease
+   # → app/build/outputs/apk/release/app-release.apk
+   ```
+
+   The release build has R8 minification + resource shrinking enabled.
+   Without `keystore.properties` the release APK builds unsigned (fine for
+   local testing).
+
+### Tests
+
+```bash
+./gradlew testDebugUnitTest   # BigDecimal calculators + CSV codec
+```
+
+## Backup format
+
+The full-backup `.zip` contains `manifest.json` (app/db versions),
+`ledgerline.db` (Room database), and `screenshots/*`. Restoring replaces the
+current journal and restarts the app. The trades CSV uses one row per trade
+with volume-weighted average entry/exit columns; importing creates a single
+entry and exit per trade at those averages.
+
+## Privacy
+
+Ledgerline has **no INTERNET permission** in its manifest. Data lives in the
+app's private storage; `android:allowBackup="false"` keeps it out of cloud
+backups. Exports only happen when you pick a destination in the system file
+picker.

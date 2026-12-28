@@ -17,13 +17,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -42,7 +46,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ledgerline.app.data.local.entity.DailyMood
 import com.ledgerline.app.ui.components.PnlValueText
+import com.ledgerline.app.ui.theme.LedgerlineThemeExtras
 import com.ledgerline.app.ui.theme.tabular
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -51,6 +57,7 @@ import java.util.Locale
 @Composable
 fun TodayScreen(
     onOpenTrade: (Long) -> Unit,
+    onOpenSettings: () -> Unit,
     viewModel: TodayViewModel = hiltViewModel(),
     modifier: Modifier = Modifier,
 ) {
@@ -72,6 +79,14 @@ fun TodayScreen(
                         text = todayLabel,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            actions = {
+                IconButton(onClick = onOpenSettings) {
+                    Icon(
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = "Settings",
                     )
                 }
             },
@@ -116,6 +131,79 @@ fun TodayScreen(
                                 style = MaterialTheme.typography.labelLarge.tabular(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+
+                            state.lossLimitAmount?.let { limitAmount ->
+                                val semantics = LedgerlineThemeExtras.semanticColors
+                                val used = state.lossUsedPercent
+                                val limitReached = used >= BigDecimal(100)
+                                val approaching = used >= BigDecimal(75) && !limitReached
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "Daily loss limit (${state.lossLimitPercent?.toPlainString() ?: "0"}%)",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = "${used.toPlainString()}% of $${limitAmount.toPlainString()}",
+                                        style = MaterialTheme.typography.labelMedium.tabular(),
+                                        color = when {
+                                            limitReached -> MaterialTheme.colorScheme.error
+                                            approaching -> semantics.warning
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    )
+                                }
+                                LinearProgressIndicator(
+                                    progress = {
+                                        (used.toFloat() / 100f).coerceIn(0f, 1f)
+                                    },
+                                    color = when {
+                                        limitReached -> MaterialTheme.colorScheme.error
+                                        approaching -> semantics.warning
+                                        else -> MaterialTheme.colorScheme.primary
+                                    },
+                                    trackColor = MaterialTheme.colorScheme.surface,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                if (limitReached) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.WarningAmber,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.error,
+                                        )
+                                        Text(
+                                            text = "Limit reached — consider stopping for today.",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+                                } else if (approaching) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.WarningAmber,
+                                            contentDescription = null,
+                                            tint = semantics.warning,
+                                        )
+                                        Text(
+                                            text = "Approaching your daily loss limit.",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = semantics.warning,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

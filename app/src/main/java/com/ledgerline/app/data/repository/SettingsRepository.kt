@@ -1,0 +1,72 @@
+package com.ledgerline.app.data.repository
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import java.math.BigDecimal
+import javax.inject.Inject
+import javax.inject.Singleton
+
+private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "ledgerline_settings",
+)
+
+/**
+ * Persists small user settings in a Preferences DataStore.
+ * Money-adjacent values (daily loss limit percent) are stored as plain
+ * strings and parsed back into [BigDecimal] — never Float/Double.
+ */
+@Singleton
+class SettingsRepository @Inject constructor(
+    @ApplicationContext context: Context,
+) {
+    private val dataStore = context.settingsDataStore
+
+    /** Whether the biometric app lock gate is enabled. Default: disabled. */
+    val appLockEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_APP_LOCK_ENABLED] ?: false
+    }
+
+    /**
+     * Daily loss limit as a percent of the account starting balance
+     * (e.g. "2" = 2%). Defaults to 2%; a stored "0" disables the meter.
+     */
+    val dailyLossLimitPercent: Flow<BigDecimal> = dataStore.data.map { prefs ->
+        prefs[KEY_DAILY_LOSS_LIMIT_PERCENT]
+            ?.let { runCatching { BigDecimal(it) }.getOrNull() }
+            ?: DEFAULT_DAILY_LOSS_LIMIT_PERCENT
+    }
+
+    /** Use Material You dynamic color when available. Default: disabled. */
+    val dynamicColorEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_DYNAMIC_COLOR_ENABLED] ?: false
+    }
+
+    suspend fun setAppLockEnabled(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[KEY_APP_LOCK_ENABLED] = enabled }
+    }
+
+    suspend fun setDailyLossLimitPercent(percent: BigDecimal) {
+        dataStore.edit { prefs ->
+            prefs[KEY_DAILY_LOSS_LIMIT_PERCENT] = percent.toPlainString()
+        }
+    }
+
+    suspend fun setDynamicColorEnabled(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[KEY_DYNAMIC_COLOR_ENABLED] = enabled }
+    }
+
+    private companion object {
+        val KEY_APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
+        val KEY_DAILY_LOSS_LIMIT_PERCENT = stringPreferencesKey("daily_loss_limit_percent")
+        val KEY_DYNAMIC_COLOR_ENABLED = booleanPreferencesKey("dynamic_color_enabled")
+        val DEFAULT_DAILY_LOSS_LIMIT_PERCENT = BigDecimal("2")
+    }
+}
