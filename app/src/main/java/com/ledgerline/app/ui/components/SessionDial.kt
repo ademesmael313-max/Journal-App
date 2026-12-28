@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ledgerline.app.domain.session.DialSegment
+import com.ledgerline.app.domain.session.SessionDefaults
 import com.ledgerline.app.domain.session.SessionId
 import com.ledgerline.app.domain.session.SessionStatus
 import com.ledgerline.app.domain.session.SessionTransition
@@ -91,7 +92,7 @@ fun SessionDial(
 
     val primaryStatus = statuses.firstOrNull { it.isOpen }
     val centerTitle = primaryStatus?.schedule?.displayName
-        ?: nextBoundary?.let { "${it.sessionId.displayName} opens next" }
+        ?: nextBoundary?.let { "${SessionDefaults.schedule(it.sessionId).displayName} opens next" }
         ?: "Markets closed"
 
     // Entry draw-in: 0 -> 1 sweeps every arc's sweep angle.

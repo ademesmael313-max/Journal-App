@@ -4,7 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ledgerline.app.data.local.entity.AccountEntity
 import com.ledgerline.app.data.local.entity.DailyReviewEntity
-import com.ledgerline.app.data.local.entity.TradeWithDetails
+import com.ledgerline.app.data.local.dao.TradeWithDetails
 import com.ledgerline.app.data.repository.JournalRepository
 import com.ledgerline.app.data.repository.SettingsRepository
 import com.ledgerline.app.data.repository.toCalendarInput

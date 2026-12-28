@@ -2,18 +2,18 @@ package com.ledgerline.app.widget
 
 import android.content.Context
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.glance.text.FontWeight
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.intPreferencesKey
-import androidx.glance.ColorProvider
+import androidx.glance.unit.ColorProvider
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
-import androidx.glance.Text
-import androidx.glance.action.actionStartActivity
+import androidx.glance.text.Text
+import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
@@ -37,9 +37,9 @@ import androidx.glance.semantics.semantics
 import androidx.glance.state.GlanceStateDefinition
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.TextStyle
-import androidx.glance.unit.DpSize
-import androidx.glance.unit.dp
-import androidx.glance.unit.sp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ledgerline.app.R
 import com.ledgerline.app.data.repository.toWidgetInput
 import com.ledgerline.app.domain.widget.WidgetTodayCalculator
@@ -379,6 +379,7 @@ private fun LimitBar(state: WidgetTodayState.Content) {
         else -> WidgetPalette.primary
     }
 
+    val totalWidth = LocalSize.current.width
     Box(
         modifier = GlanceModifier
             .fillMaxWidth()
@@ -387,7 +388,7 @@ private fun LimitBar(state: WidgetTodayState.Content) {
     ) {
         Box(
             modifier = GlanceModifier
-                .fillMaxWidth(fraction)
+                .width((totalWidth.value * fraction).dp)
                 .height(8.dp)
                 .background(barColor),
         )

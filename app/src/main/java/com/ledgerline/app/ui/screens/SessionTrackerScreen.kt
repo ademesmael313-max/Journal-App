@@ -252,6 +252,7 @@ fun SessionTrackerScreen(
 }
 
 /** Spring bounds used by the strip/card shared-element morphs. */
+@OptIn(ExperimentalSharedTransitionApi::class)
 fun sessionSharedBoundsTransform(): BoundsTransform = BoundsTransform { _, _ ->
     spring(
         dampingRatio = Spring.DampingRatioMediumBouncy,

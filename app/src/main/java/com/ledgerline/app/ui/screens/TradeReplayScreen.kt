@@ -34,7 +34,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.calculateCurrentOffsetForPage
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -79,12 +78,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawLayer
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.layer.rememberGraphicsLayer
-import androidx.compose.ui.graphics.layer.toImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -135,7 +132,7 @@ fun TradeReplayScreen(
     }
 
     val pagerState = rememberPagerState(
-        initialPage = { viewModel.initialPage.coerceAtLeast(0) },
+        initialPage = viewModel.initialPage.coerceAtLeast(0),
         pageCount = { state.pages.size },
     )
     var pageRestored by remember { mutableStateOf(false) }
@@ -330,7 +327,7 @@ fun TradeReplayScreen(
                                 .fillMaxSize()
                                 .graphicsLayer {
                                     if (animationsEnabled) {
-                                        val offset = pagerState.calculateCurrentOffsetForPage(page)
+                                        val offset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
                                         val absOffset = abs(offset)
                                         translationX = offset * 36.dp.toPx()
                                         scaleX = 1f - 0.05f * absOffset
@@ -720,7 +717,16 @@ private fun ZoomableScreenshot(path: String, sharedModifier: Modifier) {
 @Composable
 private fun ShareCardSheet(card: ReplayCard, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val captureLayer = rememberGraphicsLayer()
+    val captureLayer = remember { GraphicsLayer() }
+    var captureArmed by remember { mutableStateOf(false) }
+    var capturedBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(capturedBitmap) {
+        val bmp = capturedBitmap
+        if (bmp != null) {
+            shareCardImage(context, bmp, card)
+            onDismiss()
+        }
+    }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -758,7 +764,12 @@ private fun ShareCardSheet(card: ReplayCard, onDismiss: () -> Unit) {
                 }
             }
 
-            Box(modifier = Modifier.drawLayer(captureLayer)) {
+            Box(
+                modifier = Modifier.captureWhenArmed(captureLayer, captureArmed) { bmp ->
+                    capturedBitmap = bmp
+                    captureArmed = false
+                },
+            ) {
                 ReplayExportCard(card)
             }
 
@@ -769,10 +780,7 @@ private fun ShareCardSheet(card: ReplayCard, onDismiss: () -> Unit) {
             )
 
             Button(
-                onClick = {
-                    shareCardImage(context, captureLayer, card)
-                    onDismiss()
-                },
+                onClick = { captureArmed = true },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -853,9 +861,22 @@ private fun ReplayExportCard(card: ReplayCard) {
     }
 }
 
-private fun shareCardImage(context: Context, layer: GraphicsLayer, card: ReplayCard) {
+private fun Modifier.captureWhenArmed(
+    layer: GraphicsLayer,
+    armed: Boolean,
+    onCaptured: (Bitmap) -> Unit,
+): Modifier = drawWithContent {
+    drawContent()
+    if (armed && size.width > 0 && size.height > 0) {
+        layer.record(androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt())) {
+            drawContent()
+        }
+        onCaptured(layer.toBitmap().asAndroidBitmap())
+    }
+}
+
+private fun shareCardImage(context: Context, bitmap: Bitmap, card: ReplayCard) {
     runCatching {
-        val bitmap = layer.toImageBitmap().asAndroidBitmap()
         val dir = File(context.cacheDir, "shared").apply { mkdirs() }
         val file = File(dir, "ledgerline-replay-${card.tradeId}-${card.kind.name.lowercase()}.png")
         file.outputStream().use { out ->
