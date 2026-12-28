@@ -4,6 +4,7 @@ import android.app.Application
 import com.ledgerline.app.data.repository.JournalRepository
 import com.ledgerline.app.data.repository.SettingsRepository
 import androidx.glance.appwidget.updateAll
+import com.ledgerline.app.session.SessionAlerts
 import com.ledgerline.app.widget.LedgerlineWidget
 import com.ledgerline.app.widget.WidgetScheduler
 import dagger.hilt.android.HiltAndroidApp
@@ -33,6 +34,10 @@ class LedgerlineApp : Application() {
         // Ensure the midnight rollover alarm exists (also after restores,
         // which restart the process, and after app updates).
         WidgetScheduler.scheduleMidnightRefresh(applicationContext)
+        // (Re)arm session alerts from the stored settings (no-op when off).
+        appScope.launch {
+            runCatching { SessionAlerts.schedule(applicationContext) }
+        }
         observeStateForWidgets()
     }
 

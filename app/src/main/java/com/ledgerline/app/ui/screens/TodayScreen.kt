@@ -54,6 +54,8 @@ import com.ledgerline.app.data.local.entity.DailyMood
 import com.ledgerline.app.ui.components.PnlValueText
 import com.ledgerline.app.ui.components.RULE_STREAK_SHARED_ELEMENT_KEY
 import com.ledgerline.app.ui.components.RuleStreakCard
+import com.ledgerline.app.ui.components.SESSION_STRIP_SHARED_ELEMENT_KEY
+import com.ledgerline.app.ui.components.SessionStrip
 import com.ledgerline.app.ui.theme.LedgerlineThemeExtras
 import com.ledgerline.app.ui.theme.tabular
 import java.math.BigDecimal
@@ -67,13 +69,16 @@ fun TodayScreen(
     onOpenTrade: (Long) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenStreak: () -> Unit,
+    onOpenSessions: () -> Unit,
     animationsEnabled: Boolean,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
     viewModel: TodayViewModel = hiltViewModel(),
+    sessionStripViewModel: SessionStripViewModel = hiltViewModel(),
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val sessionStripState by sessionStripViewModel.uiState.collectAsStateWithLifecycle()
 
     val sharedStreakModifier = with(sharedTransitionScope) {
         Modifier.sharedElement(
@@ -86,6 +91,22 @@ fun TodayScreen(
                 )
             },
         )
+    }
+    val sharedStripModifier = if (animationsEnabled) {
+        with(sharedTransitionScope) {
+            Modifier.sharedElement(
+                state = rememberSharedContentState(key = SESSION_STRIP_SHARED_ELEMENT_KEY),
+                animatedVisibilityScope = animatedVisibilityScope,
+                boundsTransform = BoundsTransform { _, _ ->
+                    spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    )
+                },
+            )
+        }
+    } else {
+        Modifier
     }
     var newChecklistText by remember { mutableStateOf("") }
     val todayLabel = remember {
@@ -235,6 +256,18 @@ fun TodayScreen(
                                 }
                             }
                         }
+                    }
+                }
+
+                // ---- Market sessions (expands into the Session Tracker) ----
+                if (!sessionStripState.isLoading && sessionStripState.statuses.isNotEmpty()) {
+                    item {
+                        SessionStrip(
+                            statuses = sessionStripState.statuses,
+                            zone = sessionStripState.zone,
+                            onClick = onOpenSessions,
+                            modifier = sharedStripModifier,
+                        )
                     }
                 }
 

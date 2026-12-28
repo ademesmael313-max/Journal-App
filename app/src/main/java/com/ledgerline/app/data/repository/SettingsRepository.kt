@@ -58,6 +58,56 @@ class SettingsRepository @Inject constructor(
         dataStore.edit { prefs -> prefs[KEY_CALENDAR_HIDE_AMOUNTS] = hideAmounts }
     }
 
+    // ---- Session tracker settings (encoded in SessionConfig) ----
+
+    /** Raw "HH:mm-HH:mm" open-close for a session id (e.g. "SYDNEY"); null = defaults. */
+    fun sessionTimesRaw(sessionId: String): Flow<String?> = dataStore.data.map { prefs ->
+        prefs[sessionTimesKey(sessionId)]
+    }
+
+    suspend fun setSessionTimesRaw(sessionId: String, value: String) {
+        dataStore.edit { prefs -> prefs[sessionTimesKey(sessionId)] = value }
+    }
+
+    /** Raw alert leads "open,close" minutes (e.g. "15,"); null = no alerts for the session. */
+    fun sessionAlertsRaw(sessionId: String): Flow<String?> = dataStore.data.map { prefs ->
+        prefs[sessionAlertsKey(sessionId)]
+    }
+
+    suspend fun setSessionAlertsRaw(sessionId: String, value: String) {
+        dataStore.edit { prefs -> prefs[sessionAlertsKey(sessionId)] = value }
+    }
+
+    /** Master switch for session alerts (per-session leads still apply individually). */
+    val sessionAlertsEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_SESSION_ALERTS_ENABLED] ?: false
+    }
+
+    suspend fun setSessionAlertsEnabled(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[KEY_SESSION_ALERTS_ENABLED] = enabled }
+    }
+
+    /** Quiet hours suppress alert notifications between start and end ("HH:mm", may wrap midnight). */
+    val quietHoursEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_QUIET_HOURS_ENABLED] ?: false
+    }
+
+    suspend fun setQuietHoursEnabled(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[KEY_QUIET_HOURS_ENABLED] = enabled }
+    }
+
+    val quietHoursStart: Flow<String?> = dataStore.data.map { prefs -> prefs[KEY_QUIET_HOURS_START] }
+
+    suspend fun setQuietHoursStart(value: String) {
+        dataStore.edit { prefs -> prefs[KEY_QUIET_HOURS_START] = value }
+    }
+
+    val quietHoursEnd: Flow<String?> = dataStore.data.map { prefs -> prefs[KEY_QUIET_HOURS_END] }
+
+    suspend fun setQuietHoursEnd(value: String) {
+        dataStore.edit { prefs -> prefs[KEY_QUIET_HOURS_END] = value }
+    }
+
     /**
      * Daily loss limit as a percent of the account starting balance
      * (e.g. "2" = 2%). Defaults to 2%; a stored "0" disables the meter.
@@ -112,6 +162,13 @@ class SettingsRepository @Inject constructor(
         val KEY_APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
         val KEY_WIDGET_HIDE_AMOUNTS = booleanPreferencesKey("widget_hide_amounts")
         val KEY_CALENDAR_HIDE_AMOUNTS = booleanPreferencesKey("calendar_hide_amounts")
+        val KEY_SESSION_ALERTS_ENABLED = booleanPreferencesKey("session_alerts_enabled")
+        val KEY_QUIET_HOURS_ENABLED = booleanPreferencesKey("quiet_hours_enabled")
+        val KEY_QUIET_HOURS_START = stringPreferencesKey("quiet_hours_start")
+        val KEY_QUIET_HOURS_END = stringPreferencesKey("quiet_hours_end")
+
+        fun sessionTimesKey(sessionId: String) = stringPreferencesKey("session_times_$sessionId")
+        fun sessionAlertsKey(sessionId: String) = stringPreferencesKey("session_alerts_$sessionId")
         val KEY_DAILY_LOSS_LIMIT_PERCENT = stringPreferencesKey("daily_loss_limit_percent")
         val KEY_DYNAMIC_COLOR_ENABLED = booleanPreferencesKey("dynamic_color_enabled")
         val KEY_SEEN_STREAK_MILESTONES = stringPreferencesKey("seen_streak_milestones")

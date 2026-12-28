@@ -24,6 +24,8 @@ import com.ledgerline.app.ui.screens.MissedTradeDetailScreen
 import com.ledgerline.app.ui.screens.MissedTradeScreen
 import com.ledgerline.app.ui.screens.PlaybookScreen
 import com.ledgerline.app.ui.screens.PnlCalendarScreen
+import com.ledgerline.app.ui.screens.SessionDetailScreen
+import com.ledgerline.app.ui.screens.SessionTrackerScreen
 import com.ledgerline.app.ui.screens.SettingsScreen
 import com.ledgerline.app.ui.screens.SetupDetailScreen
 import com.ledgerline.app.ui.screens.StreakDetailScreen
@@ -131,6 +133,7 @@ fun LedgerlineNavHost(
                     onOpenTrade = { id -> navController.navigate(Route.TradeDetail(id)) },
                     onOpenSettings = { navController.navigate(Route.Settings) },
                     onOpenStreak = { navController.navigate(Route.StreakDetail) },
+                    onOpenSessions = { navController.navigate(Route.SessionTracker) },
                     animationsEnabled = animationsEnabled,
                     sharedTransitionScope = this@SharedTransitionLayout,
                     animatedVisibilityScope = this@composable,
@@ -282,6 +285,37 @@ fun LedgerlineNavHost(
                     animatedVisibilityScope = this@composable,
                 )
             }
+        composable<Route.SessionTracker>(
+            enterTransition = { pushEnter },
+            exitTransition = { pushExit },
+            popEnterTransition = { pushPopEnter },
+            popExitTransition = { pushPopExit },
+        ) {
+            SessionTrackerScreen(
+                onBack = { navController.popBackStack() },
+                onOpenSession = { id ->
+                    navController.navigate(Route.SessionDetail(id.name))
+                },
+                animationsEnabled = animationsEnabled,
+                sharedTransitionScope = this@SharedTransitionLayout,
+                animatedVisibilityScope = this@composable,
+            )
+        }
+        composable<Route.SessionDetail>(
+            enterTransition = { pushEnter },
+            exitTransition = { pushExit },
+            popEnterTransition = { pushPopEnter },
+            popExitTransition = { pushPopExit },
+        ) {
+            // The sessionId argument is read from the SavedStateHandle by
+            // the detail ViewModel.
+            SessionDetailScreen(
+                onBack = { navController.popBackStack() },
+                animationsEnabled = animationsEnabled,
+                sharedTransitionScope = this@SharedTransitionLayout,
+                animatedVisibilityScope = this@composable,
+            )
+        }
         }
     }
 }

@@ -47,4 +47,12 @@ sealed interface Route {
     /** P&L calendar: daily realized P&L by exit day, opened from Insights. */
     @Serializable
     data object PnlCalendar : Route
+
+    /** Session tracker: 24-hour dial, session cards, per-session performance. */
+    @Serializable
+    data object SessionTracker : Route
+
+    /** One market session in detail (sessionId = SessionId.name). */
+    @Serializable
+    data class SessionDetail(val sessionId: String) : Route
 }
