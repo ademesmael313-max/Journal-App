@@ -10,8 +10,10 @@ import com.ledgerline.app.data.local.dao.TradeDao
 import com.ledgerline.app.data.local.dao.TradeWithDetails
 import com.ledgerline.app.data.local.entity.AccountEntity
 import com.ledgerline.app.data.local.entity.DailyReviewEntity
+import com.ledgerline.app.data.local.entity.ExecutionType
 import com.ledgerline.app.data.local.entity.MissedTradeEntity
 import com.ledgerline.app.data.local.entity.ScreenshotEntity
+import com.ledgerline.app.data.local.entity.ScreenshotStage
 import com.ledgerline.app.data.local.entity.SetupEntity
 import com.ledgerline.app.data.local.entity.TagCategory
 import com.ledgerline.app.data.local.entity.TagEntity
@@ -24,6 +26,8 @@ import com.ledgerline.app.domain.calc.TradeCalcInput
 import com.ledgerline.app.domain.calc.TradeCalculator
 import com.ledgerline.app.domain.calc.TradeMetrics
 import com.ledgerline.app.domain.streak.StreakTradeInput
+import com.ledgerline.app.domain.replay.ReplayFillInput
+import com.ledgerline.app.domain.replay.ReplayTradeInput
 import com.ledgerline.app.domain.widget.WidgetAccountInput
 import com.ledgerline.app.domain.widget.WidgetExecutionInput
 import com.ledgerline.app.domain.widget.WidgetTradeInput
@@ -162,6 +166,8 @@ class JournalRepository @Inject constructor(
     fun observeScreenshotsForTrade(tradeId: Long): Flow<List<ScreenshotEntity>> =
         screenshotDao.observeForTrade(tradeId)
 
+    fun observeAllScreenshots(): Flow<List<ScreenshotEntity>> = screenshotDao.observeAll()
+
     fun observeScreenshotsForSetup(setupId: Long): Flow<List<ScreenshotEntity>> =
         screenshotDao.observeForSetup(setupId)
 
@@ -190,6 +196,20 @@ class JournalRepository @Inject constructor(
 
     suspend fun deleteMissedTrade(missedTrade: MissedTradeEntity) {
         missedTradeDao.delete(missedTrade)
+    }
+
+    // ---------- Trade Replay ----------
+
+    suspend fun updateNextTimeLine(tradeId: Long, line: String) {
+        tradeDao.updateNextTimeLine(tradeId, line)
+    }
+
+    suspend fun markTradeReviewed(tradeId: Long, reviewedAt: java.time.Instant?) {
+        tradeDao.updateReviewedAt(tradeId, reviewedAt)
+    }
+
+    suspend fun updateTradeVoiceNote(tradeId: Long, path: String?) {
+        tradeDao.updateVoiceNotePath(tradeId, path)
     }
 
     suspend fun saveDailyReview(review: DailyReviewEntity) {
@@ -255,6 +275,61 @@ fun AccountEntity.toWidgetInput(): WidgetAccountInput =
         currency = currency,
         startingBalance = startingBalance,
     )
+
+/** Replay mapper (next to [toMetrics]): reuses the same metrics engine. */
+fun TradeWithDetails.toReplayInput(
+    metrics: TradeMetrics,
+    screenshots: List<ScreenshotEntity>,
+    currency: String,
+): ReplayTradeInput {
+    val rated = trade.isRuleRated
+    val emotionTags = tags.filter { it.category == TagCategory.EMOTION }.map { it.name }
+    return ReplayTradeInput(
+        tradeId = trade.id,
+        symbol = trade.symbol,
+        direction = trade.direction,
+        status = trade.status,
+        currency = currency,
+        openTime = trade.openTime,
+        closeTime = trade.closeTime,
+        setupName = setup?.name,
+        plannedEntry = trade.plannedEntry,
+        initialStop = trade.initialStop,
+        target = trade.target,
+        checklistMet = when {
+            rated -> trade.ruleSnapshotMet
+            trade.checklistTotal > 0 -> trade.checklistMet
+            else -> null
+        },
+        checklistTotal = when {
+            rated -> trade.ruleSnapshotTotal
+            trade.checklistTotal > 0 -> trade.checklistTotal
+            else -> null
+        },
+        failedRules = if (rated) trade.failedRulesSnapshot else emptyList(),
+        avgEntry = metrics.avgEntry,
+        totalEntryQty = metrics.totalEntryQty,
+        entryFills = executions
+            .filter { it.type == ExecutionType.ENTRY }
+            .sortedBy { it.executedAt }
+            .map { ReplayFillInput(it.price, it.quantity, it.executedAt) },
+        exitFills = executions
+            .filter { it.type == ExecutionType.EXIT }
+            .sortedBy { it.executedAt }
+            .map { ReplayFillInput(it.price, it.quantity, it.executedAt) },
+        emotion = emotionTags.takeIf { it.isNotEmpty() }?.joinToString(", "),
+        mistakeTags = tags.filter { it.category == TagCategory.MISTAKE }.map { it.name },
+        beforeScreenshotPath = screenshots.firstOrNull { it.stage == ScreenshotStage.BEFORE }?.filePath,
+        duringScreenshotPath = screenshots.firstOrNull { it.stage == ScreenshotStage.DURING }?.filePath,
+        afterScreenshotPath = screenshots.firstOrNull { it.stage == ScreenshotStage.AFTER }?.filePath,
+        netPnl = metrics.netPnl,
+        rMultiple = metrics.rMultiple,
+        notes = trade.notes,
+        voiceNotePath = trade.voiceNotePath,
+        nextTimeLine = trade.nextTimeLine,
+        reviewedAt = trade.reviewedAt,
+    )
+}
 
 fun TradeWithDetails.toMetrics(): TradeMetrics = TradeCalculator.calculate(
     TradeCalcInput(

@@ -39,4 +39,8 @@ sealed interface Route {
 
     @Serializable
     data class MissedTradeDetail(val missedTradeId: Long) : Route
+
+    /** Trade Replay story; weekQueue replays all unreviewed trades of the week. */
+    @Serializable
+    data class TradeReplay(val tradeId: Long? = null, val weekQueue: Boolean = false) : Route
 }

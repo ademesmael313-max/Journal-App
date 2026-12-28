@@ -8,6 +8,7 @@ import com.ledgerline.app.data.local.entity.ScreenshotEntity
 import com.ledgerline.app.data.local.entity.ScreenshotStage
 import com.ledgerline.app.data.repository.JournalRepository
 import com.ledgerline.app.data.repository.ScreenshotStore
+import com.ledgerline.app.data.repository.VoiceNoteStore
 import com.ledgerline.app.data.repository.toMetrics
 import com.ledgerline.app.domain.calc.TradeMetrics
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -31,6 +32,7 @@ data class TradeDetailUiState(
 class TradeDetailViewModel @Inject constructor(
     private val repository: JournalRepository,
     private val screenshotStore: ScreenshotStore,
+    private val voiceNoteStore: VoiceNoteStore,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(TradeDetailUiState())
@@ -63,6 +65,7 @@ class TradeDetailViewModel @Inject constructor(
         // Stored chart images would orphan otherwise; trades cascade-delete
         // their screenshot rows, so remove the files first.
         _uiState.value.screenshots.forEach { screenshotStore.deleteFile(it.filePath) }
+        trade.voiceNotePath?.let { voiceNoteStore.deleteFile(it) }
         viewModelScope.launch {
             repository.deleteTrade(trade)
             _uiState.update { it.copy(deleted = true) }

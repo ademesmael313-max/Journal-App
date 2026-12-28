@@ -49,6 +49,17 @@ interface TradeDao {
     @Query("DELETE FROM trade_executions WHERE trade_id = :tradeId")
     suspend fun deleteExecutionsForTrade(tradeId: Long)
 
+    // ---- Trade Replay updates (targeted, no full-entity rewrite) ----
+
+    @Query("UPDATE trades SET next_time_line = :line WHERE id = :tradeId")
+    suspend fun updateNextTimeLine(tradeId: Long, line: String)
+
+    @Query("UPDATE trades SET reviewed_at = :reviewedAt WHERE id = :tradeId")
+    suspend fun updateReviewedAt(tradeId: Long, reviewedAt: java.time.Instant?)
+
+    @Query("UPDATE trades SET voice_note_path = :path WHERE id = :tradeId")
+    suspend fun updateVoiceNotePath(tradeId: Long, path: String?)
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertTradeTags(refs: List<TradeTagCrossRef>)
 

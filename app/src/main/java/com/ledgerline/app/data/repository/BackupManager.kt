@@ -68,6 +68,9 @@ class BackupManager @Inject constructor(
     private val screenshotsDir: File
         get() = File(context.filesDir, "screenshots")
 
+    private val voiceNotesDir: File
+        get() = File(context.filesDir, "voice_notes")
+
     // ---------------- Full backup (ZIP) ----------------
 
     suspend fun exportBackup(outputUri: Uri): BackupResult = withContext(Dispatchers.IO) {
@@ -113,9 +116,16 @@ class BackupManager @Inject constructor(
                             zip.closeEntry()
                         }
                     }
+                    voiceNotesDir.listFiles()?.forEach { note ->
+                        if (note.isFile) {
+                            zip.putNextEntry(ZipEntry("voice_notes/" + note.name))
+                            FileInputStream(note).use { it.copyTo(zip) }
+                            zip.closeEntry()
+                        }
+                    }
                 }
             }
-            BackupResult(true, "Backup saved. It includes your journal database and screenshots.")
+            BackupResult(true, "Backup saved. It includes your journal database, screenshots and voice notes.")
         }.getOrElse { BackupResult(false, "Backup failed: ${it.message ?: "unknown error"}") }
     }
 
@@ -137,6 +147,8 @@ class BackupManager @Inject constructor(
                         val target = when {
                             name.startsWith("screenshots/") ->
                                 File(File(restoreDir, "screenshots"), safeName)
+                            name.startsWith("voice_notes/") ->
+                                File(File(restoreDir, "voice_notes"), safeName)
                             else -> File(restoreDir, safeName)
                         }
                         if (!entry.isDirectory) {
@@ -173,6 +185,12 @@ class BackupManager @Inject constructor(
             screenshotsDir.deleteRecursively()
             if (restoredShots.exists()) {
                 restoredShots.copyRecursively(screenshotsDir, overwrite = true)
+            }
+
+            val restoredVoiceNotes = File(restoreDir, "voice_notes")
+            voiceNotesDir.deleteRecursively()
+            if (restoredVoiceNotes.exists()) {
+                restoredVoiceNotes.copyRecursively(voiceNotesDir, overwrite = true)
             }
 
             BackupResult(true, "Backup restored. Restarting Ledgerline…")
@@ -224,6 +242,8 @@ class BackupManager @Inject constructor(
                         details.setup?.name.orEmpty(),
                         details.tags.joinToString(";") { "${it.category.name}:${it.name}" },
                         trade.notes,
+                        trade.nextTimeLine,
+                        trade.reviewedAt?.toString().orEmpty(),
                     ),
                 )
             }
@@ -373,6 +393,9 @@ class BackupManager @Inject constructor(
                         },
                         timeframe = record["timeframe"]?.trim().orEmpty(),
                         notes = record["notes"]?.trim().orEmpty(),
+                        nextTimeLine = record["nextTimeLine"]?.trim().orEmpty(),
+                        reviewedAt = record["reviewedAt"]?.trim()?.takeIf { it.isNotEmpty() }
+                            ?.let { runCatching { Instant.parse(it) }.getOrNull() },
                     )
 
                     val executions = mutableListOf<TradeExecutionEntity>()
@@ -420,13 +443,13 @@ class BackupManager @Inject constructor(
             ?.let { runCatching { BigDecimal(it.replace(",", "")) }.getOrNull() }
 
     private companion object {
-        const val DATABASE_VERSION = 3
+        const val DATABASE_VERSION = 4
         val CSV_HEADER = listOf(
             "symbol", "assetClass", "direction", "status", "timeframe",
             "openTime", "closeTime", "plannedEntry", "initialStop", "target",
             "entryQty", "entryPrice", "exitQty", "exitPrice", "fees",
             "contractMultiplier", "conversionRate", "netPnl", "rMultiple",
-            "setup", "tags", "notes",
+            "setup", "tags", "notes", "nextTimeLine", "reviewedAt",
         )
         val MISSED_CSV_HEADER = listOf(
             "symbol", "direction", "setup", "reason", "missedAt",

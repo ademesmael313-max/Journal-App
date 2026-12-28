@@ -1,6 +1,12 @@
 package com.ledgerline.app.ui.screens
 
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.BoundsTransform
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -17,11 +23,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -42,18 +50,23 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ledgerline.app.R
 import com.ledgerline.app.data.local.entity.ExecutionType
 import com.ledgerline.app.data.local.entity.ScreenshotStage
+import com.ledgerline.app.data.local.entity.TradeStatus
 import com.ledgerline.app.ui.components.AttachScreenshotDialog
 import com.ledgerline.app.ui.components.PnlValueText
 import com.ledgerline.app.ui.components.displayName
 import com.ledgerline.app.ui.components.ScreenshotGallery
 import com.ledgerline.app.ui.theme.tabular
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun TradeDetailScreen(
     tradeId: Long,
     onBack: () -> Unit,
     onEdit: (Long) -> Unit,
+    onReplay: (Long) -> Unit,
+    animationsEnabled: Boolean,
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
     viewModel: TradeDetailViewModel = hiltViewModel(),
     modifier: Modifier = Modifier,
 ) {
@@ -76,9 +89,50 @@ fun TradeDetailScreen(
     val details = state.details
     val metrics = state.metrics
 
+    // Shared elements into Trade Replay's first card (symbol + before shot).
+    val sharedSymbolModifier = if (animationsEnabled) {
+        with(sharedTransitionScope) {
+            Modifier.sharedElement(
+                state = rememberSharedContentState(key = "replaySymbol-$tradeId"),
+                animatedVisibilityScope = animatedVisibilityScope,
+                boundsTransform = BoundsTransform { _, _ ->
+                    spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    )
+                },
+            )
+        }
+    } else {
+        Modifier
+    }
+    val firstBeforeScreenshotId =
+        state.screenshots.firstOrNull { it.stage == ScreenshotStage.BEFORE }?.id
+    val sharedShotModifier = if (animationsEnabled) {
+        with(sharedTransitionScope) {
+            Modifier.sharedElement(
+                state = rememberSharedContentState(key = "replayShot-$tradeId"),
+                animatedVisibilityScope = animatedVisibilityScope,
+                boundsTransform = BoundsTransform { _, _ ->
+                    spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    )
+                },
+            )
+        }
+    } else {
+        Modifier
+    }
+
     Column(modifier = modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text(details?.trade?.symbol ?: "Trade detail") },
+            title = {
+                Text(
+                    text = details?.trade?.symbol ?: "Trade detail",
+                    modifier = sharedSymbolModifier,
+                )
+            },
             navigationIcon = {
                 IconButton(onClick = onBack) {
                     Icon(
@@ -162,6 +216,20 @@ fun TradeDetailScreen(
                         }
                     }
 
+                    if (trade.status == TradeStatus.CLOSED) {
+                        OutlinedButton(
+                            onClick = { onReplay(trade.id) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.History,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text("Replay trade", modifier = Modifier.padding(start = 8.dp))
+                        }
+                    }
+
                     DetailSectionCard(title = "Plan vs. execution") {
                         DetailRow("Planned entry", trade.plannedEntry?.toPlainString() ?: "—")
                         DetailRow("Actual avg entry", metrics.avgEntry?.toPlainString() ?: "—")
@@ -231,6 +299,13 @@ fun TradeDetailScreen(
                     DetailSectionCard(title = "Screenshots (${state.screenshots.size})") {
                         ScreenshotGallery(
                             screenshots = state.screenshots,
+                            thumbnailSharedModifier = { shot ->
+                                if (shot.id == firstBeforeScreenshotId) {
+                                    sharedShotModifier
+                                } else {
+                                    Modifier
+                                }
+                            },
                             onAddClick = {
                                 photoPicker.launch(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),

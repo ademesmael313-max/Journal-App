@@ -91,6 +91,7 @@ fun ScreenshotGallery(
     onAddClick: () -> Unit,
     onDelete: (ScreenshotEntity) -> Unit,
     modifier: Modifier = Modifier,
+    thumbnailSharedModifier: (ScreenshotEntity) -> Modifier = { Modifier },
 ) {
     var viewed by remember { mutableStateOf<ScreenshotEntity?>(null) }
 
@@ -113,6 +114,7 @@ fun ScreenshotGallery(
                             screenshot = shot,
                             onClick = { viewed = shot },
                             modifier = Modifier.weight(1f),
+                            sharedModifier = thumbnailSharedModifier(shot),
                         )
                     } else {
                         AddScreenshotTile(
@@ -145,12 +147,14 @@ private fun ScreenshotThumbnail(
     screenshot: ScreenshotEntity,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    sharedModifier: Modifier = Modifier,
 ) {
     val bitmap = rememberScreenshotBitmap(screenshot.filePath)
     Surface(
         shape = MaterialTheme.shapes.small,
         color = MaterialTheme.colorScheme.surface,
-        modifier = modifier
+        modifier = sharedModifier
+            .then(modifier)
             .aspectRatio(1f)
             .clickable(onClick = onClick),
     ) {

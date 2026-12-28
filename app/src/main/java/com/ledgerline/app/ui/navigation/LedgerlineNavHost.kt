@@ -28,6 +28,7 @@ import com.ledgerline.app.ui.screens.SetupDetailScreen
 import com.ledgerline.app.ui.screens.StreakDetailScreen
 import com.ledgerline.app.ui.screens.TodayScreen
 import com.ledgerline.app.ui.screens.TradeDetailScreen
+import com.ledgerline.app.ui.screens.TradeReplayScreen
 
 private const val FADE_THROUGH_DURATION_MS = 210
 private const val PUSH_DURATION_MS = 260
@@ -140,6 +141,9 @@ fun LedgerlineNavHost(
                 onEditTrade = { id -> navController.navigate(Route.AddTrade(id)) },
                 onOpenMissedTrade = { id -> navController.navigate(Route.MissedTradeDetail(id)) },
                 onOpenMissedTradeEdit = { id -> navController.navigate(Route.MissedTrade(id)) },
+                onOpenReplayWeek = {
+                    navController.navigate(Route.TradeReplay(weekQueue = true))
+                },
                 animationsEnabled = animationsEnabled,
                 sharedTransitionScope = this@SharedTransitionLayout,
                 animatedVisibilityScope = this@composable,
@@ -176,6 +180,26 @@ fun LedgerlineNavHost(
                 tradeId = args.tradeId,
                 onBack = { navController.popBackStack() },
                 onEdit = { id -> navController.navigate(Route.AddTrade(id)) },
+                onReplay = { id -> navController.navigate(Route.TradeReplay(tradeId = id)) },
+                animationsEnabled = animationsEnabled,
+                sharedTransitionScope = this@SharedTransitionLayout,
+                animatedVisibilityScope = this@composable,
+            )
+        }
+        composable<Route.TradeReplay>(
+            enterTransition = { pushEnter },
+            exitTransition = { pushExit },
+            popEnterTransition = { pushPopEnter },
+            popExitTransition = { pushPopExit },
+        ) { backStackEntry ->
+            val args = backStackEntry.toRoute<Route.TradeReplay>()
+            TradeReplayScreen(
+                tradeId = args.tradeId,
+                weekQueue = args.weekQueue,
+                onBack = { navController.popBackStack() },
+                animationsEnabled = animationsEnabled,
+                sharedTransitionScope = this@SharedTransitionLayout,
+                animatedVisibilityScope = this@composable,
             )
         }
         composable<Route.SetupDetail>(
