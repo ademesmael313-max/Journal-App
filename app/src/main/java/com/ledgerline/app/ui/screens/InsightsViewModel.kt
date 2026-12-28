@@ -7,7 +7,7 @@ import com.ledgerline.app.data.local.entity.SetupEntity
 import com.ledgerline.app.data.local.entity.TagCategory
 import com.ledgerline.app.data.local.entity.TradeStatus
 import com.ledgerline.app.data.repository.JournalRepository
-import com.ledgerline.app.data.repository.toMetrics
+import com.ledgerline.app.data.repository.TradeMetricsCache
 import com.ledgerline.app.domain.calc.ClosedTradeSummary
 import com.ledgerline.app.domain.calc.PortfolioStats
 import com.ledgerline.app.domain.calc.StatsCalculator
@@ -88,6 +88,9 @@ class InsightsViewModel @Inject constructor(
     private val excludedSymbolFlow = MutableStateFlow<String?>(null)
     private val dimensionFlow = MutableStateFlow(BreakdownDimension.SYMBOL)
 
+    /** Dimension/exclusion toggles reuse cached metrics; only changed trades recompute. */
+    private val metricsCache = TradeMetricsCache()
+
     private val missedInsightsFlow = combine(
         repository.observeMissedTrades(),
         repository.observeSetups(),
@@ -118,7 +121,8 @@ class InsightsViewModel @Inject constructor(
             )
         }
 
-        val withMetrics = closed.map { it to it.toMetrics() }
+        metricsCache.retainFor(allTrades)
+        val withMetrics = closed.map { it to metricsCache.metricsFor(it) }
         val summaries = withMetrics.map { (_, m) -> ClosedTradeSummary(m.netPnl, m.rMultiple) }
         val stats = StatsCalculator.calculate(summaries, startingBalance)
 

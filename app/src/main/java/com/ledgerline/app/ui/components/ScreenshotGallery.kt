@@ -62,19 +62,31 @@ fun rememberScreenshotBitmap(filePath: String, maxDimensionPx: Int = 512): Image
     return state.value
 }
 
+/**
+ * Power-of-two downsample factor keeping the LONGEST edge near
+ * [maxDimensionPx]. Bounding only the longest edge matters for wide-but-short
+ * captures (e.g. 4000×800): requiring both edges to halve would decode them
+ * at full size. Resulting bitmaps have their longest edge < 2× the target.
+ */
+internal fun sampleSizeFor(widthPx: Int, heightPx: Int, maxDimensionPx: Int): Int {
+    if (widthPx <= 0 || heightPx <= 0 || maxDimensionPx <= 0) return 1
+    var sampleSize = 1
+    var w = widthPx
+    var h = heightPx
+    while (maxOf(w, h) / 2 >= maxDimensionPx && sampleSize < 64) {
+        w /= 2
+        h /= 2
+        sampleSize *= 2
+    }
+    return sampleSize
+}
+
 private fun decodeSampledBitmap(filePath: String, maxDimensionPx: Int): ImageBitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(filePath, bounds)
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
-    var sampleSize = 1
-    var w = bounds.outWidth
-    var h = bounds.outHeight
-    while (w / 2 >= maxDimensionPx && h / 2 >= maxDimensionPx && sampleSize < 64) {
-        w /= 2
-        h /= 2
-        sampleSize *= 2
-    }
+    val sampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight, maxDimensionPx)
     val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
     val bitmap = BitmapFactory.decodeFile(filePath, options) ?: return null
     return bitmap.asImageBitmap()

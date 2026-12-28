@@ -7,7 +7,7 @@ import com.ledgerline.app.data.local.entity.MissedTradeEntity
 import com.ledgerline.app.data.local.entity.TradeDirection
 import com.ledgerline.app.data.local.entity.TradeStatus
 import com.ledgerline.app.data.repository.JournalRepository
-import com.ledgerline.app.data.repository.toMetrics
+import com.ledgerline.app.data.repository.TradeMetricsCache
 import com.ledgerline.app.domain.calc.TradeMetrics
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -79,6 +79,9 @@ class JournalViewModel @Inject constructor(
     private val queryFlow = MutableStateFlow("")
     private val filterFlow = MutableStateFlow(JournalFilter.ALL)
     private val segmentFlow = MutableStateFlow(JournalSegment.TAKEN)
+
+    /** Keystroke/filter emissions reuse cached metrics; only changed trades recompute. */
+    private val metricsCache = TradeMetricsCache()
     private var lastDeleted: TradeWithDetails? = null
     private var lastDeletedMissed: MissedTradeEntity? = null
 
@@ -120,6 +123,7 @@ class JournalViewModel @Inject constructor(
         filterFlow,
     ) { trades, missedHolder, filter ->
         val zone = ZoneId.systemDefault()
+        metricsCache.retainFor(trades)
         val query = queryFlow.value
         val trimmedQuery = query.trim().lowercase()
 
@@ -148,7 +152,7 @@ class JournalViewModel @Inject constructor(
             val date = timestamp?.atZone(zone)?.toLocalDate() ?: LocalDate.now(zone)
             JournalTradeItem(
                 details = details,
-                metrics = details.toMetrics(),
+                metrics = metricsCache.metricsFor(details),
                 date = date,
             )
         }

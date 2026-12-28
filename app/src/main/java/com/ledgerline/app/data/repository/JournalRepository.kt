@@ -249,12 +249,15 @@ object DefaultTagSeeds {
  * Rule fields come from the snapshot columns saved with the trade — never
  * from the (possibly since-edited) setup — so history is stable.
  */
-fun TradeWithDetails.toStreakInput(): StreakTradeInput = StreakTradeInput(
+fun TradeWithDetails.toStreakInput(): StreakTradeInput = toStreakInput(toMetrics())
+
+/** Same as [toStreakInput] with caller-supplied metrics (e.g. from [TradeMetricsCache]). */
+fun TradeWithDetails.toStreakInput(metrics: TradeMetrics): StreakTradeInput = StreakTradeInput(
     tradeId = trade.id,
     symbol = trade.symbol,
     openTime = trade.openTime,
     closeTime = trade.closeTime,
-    netPnl = toMetrics().netPnl,
+    netPnl = metrics.netPnl,
     isClosed = trade.status == TradeStatus.CLOSED,
     ruleRated = trade.isRuleRated,
     hasSetup = trade.ruleHasSetup,
@@ -392,3 +395,27 @@ fun TradeWithDetails.toMetrics(): TradeMetrics = TradeCalculator.calculate(
         tradeFees = trade.fees,
     ),
 )
+
+/**
+ * Memoizes [toMetrics] results keyed by the full trade snapshot. Screen
+ * ViewModels recompute derived state on every filter/search/settings
+ * emission; without a cache each keystroke recalculated BigDecimal metrics
+ * for the whole history. The key is the complete [TradeWithDetails] value,
+ * so any content change (edit, new fill, tag change) misses and recomputes.
+ * Not thread-safe by design: confine to a single ViewModel's main-bound
+ * collectors, and prune deleted trades with [retainFor].
+ */
+class TradeMetricsCache {
+
+    private val cache = mutableMapOf<TradeWithDetails, TradeMetrics>()
+
+    fun metricsFor(details: TradeWithDetails): TradeMetrics =
+        cache.getOrPut(details) { details.toMetrics() }
+
+    /** Drops entries whose trade id is no longer present in [trades]. */
+    fun retainFor(trades: List<TradeWithDetails>) {
+        if (cache.isEmpty()) return
+        val ids = trades.mapTo(mutableSetOf<Long>()) { it.trade.id }
+        cache.keys.retainAll { it.trade.id in ids }
+    }
+}

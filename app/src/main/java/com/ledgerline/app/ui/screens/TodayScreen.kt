@@ -156,6 +156,11 @@ fun TodayScreen(
                                 style = MaterialTheme.typography.labelLarge.tabular(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            Text(
+                                text = "Closed trades only — partial exits count on their exit day in the widget & P&L calendar.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
 
                             state.lossLimitAmount?.let { limitAmount ->
                                 val semantics = LedgerlineThemeExtras.semanticColors

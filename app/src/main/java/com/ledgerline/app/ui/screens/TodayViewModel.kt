@@ -3,12 +3,13 @@ package com.ledgerline.app.ui.screens
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ledgerline.app.data.local.dao.TradeWithDetails
+import com.ledgerline.app.data.local.entity.AccountEntity
 import com.ledgerline.app.data.local.entity.DailyMood
 import com.ledgerline.app.data.local.entity.DailyReviewEntity
 import com.ledgerline.app.data.local.entity.TradeStatus
 import com.ledgerline.app.data.repository.JournalRepository
 import com.ledgerline.app.data.repository.SettingsRepository
-import com.ledgerline.app.data.repository.toMetrics
+import com.ledgerline.app.data.repository.TradeMetricsCache
 import com.ledgerline.app.data.repository.toStreakInput
 import com.ledgerline.app.domain.streak.DayStatus
 import com.ledgerline.app.domain.streak.RuleStreakCalculator
@@ -16,15 +17,20 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.time.Duration
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
 import javax.inject.Inject
 
@@ -57,7 +63,7 @@ data class TodayUiState(
     val disciplineScore: Int = 3,
     val lesson: String = "",
     val checklist: List<ChecklistItemDraft> = emptyList(),
-    /** True once the stored review for today has been read into local state. */
+    /** True once the stored review for the current day has been read into local state. */
     val reviewLoaded: Boolean = false,
 )
 
@@ -69,40 +75,82 @@ data class TodayUiState(
 private const val DONE_PREFIX = "[x] "
 private const val OPEN_PREFIX = "[ ] "
 
+/**
+ * Milliseconds from [now] until the next local midnight (plus a 1s buffer so
+ * the emitted date is safely past the boundary), at least 1s. Drives the
+ * ViewModel's day ticker so an app left open overnight rolls over cleanly.
+ */
+internal fun millisUntilNextMidnight(now: LocalDateTime): Long {
+    val until = Duration.between(now, now.toLocalDate().plusDays(1).atStartOfDay()).toMillis()
+    return (until + 1_000).coerceAtLeast(1_000)
+}
+
+private data class StreakInputs(
+    val trades: List<TradeWithDetails>,
+    val reviews: List<DailyReviewEntity>,
+    val account: AccountEntity?,
+    val lossLimitPercent: BigDecimal,
+    val seenMilestones: Set<Int>,
+)
+
 @HiltViewModel
 class TodayViewModel @Inject constructor(
     private val repository: JournalRepository,
     private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
-    private val today: LocalDate = LocalDate.now(ZoneId.systemDefault())
+    private val zoneId: ZoneId = ZoneId.systemDefault()
+
+    /**
+     * Current device-zone date, refreshed at every local midnight. All
+     * "today" logic keys off this flow instead of a date captured when the
+     * ViewModel was created, so leaving the app open overnight can never
+     * show (or save a review into) yesterday.
+     */
+    private val todayFlow: StateFlow<LocalDate> = flow {
+        while (true) {
+            val now = LocalDateTime.now(zoneId)
+            emit(now.toLocalDate())
+            delay(millisUntilNextMidnight(now))
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, LocalDate.now(zoneId))
+
     private val _uiState = MutableStateFlow(TodayUiState())
     val uiState: StateFlow<TodayUiState> = _uiState.asStateFlow()
     private var nextChecklistId = 1
     private var lessonSaveJob: Job? = null
+    /** Date whose stored review has been restored into local state. */
+    private var loadedReviewDate: LocalDate? = null
+    private val metricsCache = TradeMetricsCache()
 
     init {
         viewModelScope.launch {
             combine(
                 repository.observeAllTrades(),
-                repository.observeDailyReview(today),
+                repository.observeAllDailyReviews(),
                 repository.observePrimaryAccount(),
                 settingsRepository.dailyLossLimitPercent,
-            ) { trades, review, account, lossLimitPercent ->
-                val zone = ZoneId.systemDefault()
+                todayFlow,
+            ) { trades, reviews, account, lossLimitPercent, todayNow ->
                 val previous = _uiState.value
+                metricsCache.retainFor(trades)
 
+                // NOTE (deliberate definition, kept distinct from the widget
+                // and P&L calendar): today's headline P&L and loss meter
+                // count whole trades by their close date. Partial exits of
+                // still-open trades realize into the widget/calendar on
+                // their exit day instead — the screen labels this for users.
                 val todaysClosed = trades.filter { details ->
                     val trade = details.trade
                     if (trade.status != TradeStatus.CLOSED) return@filter false
-                    val day = (trade.closeTime ?: trade.openTime)?.atZone(zone)?.toLocalDate()
-                    day == today
+                    val day = (trade.closeTime ?: trade.openTime)?.atZone(zoneId)?.toLocalDate()
+                    day == todayNow
                 }
                 var net = BigDecimal.ZERO
                 var wins = 0
                 var losses = 0
                 todaysClosed.forEach { details ->
-                    val pnl = details.toMetrics().netPnl
+                    val pnl = metricsCache.metricsFor(details).netPnl
                     net = net.add(pnl)
                     when {
                         pnl > BigDecimal.ZERO -> wins++
@@ -110,12 +158,18 @@ class TodayViewModel @Inject constructor(
                     }
                 }
 
-                val reviewState = if (!previous.reviewLoaded) {
+                val review = reviews.firstOrNull { it.date == todayNow }
+                val reviewState = if (loadedReviewDate != todayNow) {
+                    // New day (first load or midnight rollover): drop any
+                    // pending debounced save aimed at the previous day, then
+                    // restore this date's stored review.
+                    lessonSaveJob?.cancel()
                     val restored = review?.preMarketChecklist.orEmpty().map { raw ->
                         val done = raw.startsWith(DONE_PREFIX)
                         val text = raw.removePrefix(DONE_PREFIX).removePrefix(OPEN_PREFIX)
                         ChecklistItemDraft(localId = nextChecklistId++, text = text, done = done)
                     }
+                    loadedReviewDate = todayNow
                     _uiState.update {
                         it.copy(
                             mood = review?.mood ?: DailyMood.CALM,
@@ -173,34 +227,38 @@ class TodayViewModel @Inject constructor(
         }
 
         // Rule Streaks: recompute whenever trades, reviews, account, the loss
-        // limit, or seen milestones change (covers add/edit/delete recalc).
+        // limit, seen milestones, or the calendar day changes (covers
+        // add/edit/delete recalc and midnight rollover).
         viewModelScope.launch {
-            combine(
+            val streakInputs = combine(
                 repository.observeAllTrades(),
                 repository.observeAllDailyReviews(),
                 repository.observePrimaryAccount(),
                 settingsRepository.dailyLossLimitPercent,
                 settingsRepository.seenStreakMilestones,
             ) { trades, reviews, account, lossLimitPercent, seenMilestones ->
-                val zone = ZoneId.systemDefault()
-                val todayNow = LocalDate.now(zone)
-                val startingBalance = account?.startingBalance ?: BigDecimal("10000.00")
-                val limitAmount = if (lossLimitPercent > BigDecimal.ZERO) {
+                StreakInputs(trades, reviews, account, lossLimitPercent, seenMilestones)
+            }
+            combine(streakInputs, todayFlow) { inputs, todayNow ->
+                val startingBalance = inputs.account?.startingBalance ?: BigDecimal("10000.00")
+                val limitAmount = if (inputs.lossLimitPercent > BigDecimal.ZERO) {
                     startingBalance
-                        .multiply(lossLimitPercent)
+                        .multiply(inputs.lossLimitPercent)
                         .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP)
                 } else {
                     null
                 }
                 val result = RuleStreakCalculator.calculate(
-                    trades = trades.map { it.toStreakInput() },
-                    reviewDates = reviews.map { it.date }.toSet(),
+                    trades = inputs.trades.map { details ->
+                        details.toStreakInput(metricsCache.metricsFor(details))
+                    },
+                    reviewDates = inputs.reviews.map { it.date }.toSet(),
                     dailyLossLimitAmount = limitAmount,
-                    zone = zone,
+                    zone = zoneId,
                     today = todayNow,
                     windowStart = todayNow,
                 )
-                Triple(result, seenMilestones, todayNow)
+                Triple(result, inputs.seenMilestones, todayNow)
             }.collect { (result, seenMilestones, _) ->
                 val newMilestone = RuleStreakCalculator.MILESTONES.firstOrNull { milestone ->
                     milestone == result.currentStreak && milestone !in seenMilestones
@@ -275,20 +333,23 @@ class TodayViewModel @Inject constructor(
     }
 
     private fun persistReview() {
-        val state = _uiState.value
-        val entity = DailyReviewEntity(
-            date = today,
-            mood = state.mood,
-            disciplineScore = state.disciplineScore,
-            lesson = state.lesson,
-            preMarketChecklist = state.checklist.map { item ->
-                (if (item.done) DONE_PREFIX else OPEN_PREFIX) + item.text
-            },
-        )
         viewModelScope.launch {
+            // Read state and the date again at save time: a debounced lesson
+            // save must land on the day it fires, never the day typing began.
+            val state = _uiState.value
+            val dateNow = LocalDate.now(zoneId)
+            val entity = DailyReviewEntity(
+                date = dateNow,
+                mood = state.mood,
+                disciplineScore = state.disciplineScore,
+                lesson = state.lesson,
+                preMarketChecklist = state.checklist.map { item ->
+                    (if (item.done) DONE_PREFIX else OPEN_PREFIX) + item.text
+                },
+            )
             // Preserve fields this screen does not edit (the P&L calendar's
             // high-impact-news flag) instead of resetting them to defaults.
-            val preservedNewsFlag = repository.observeDailyReview(today)
+            val preservedNewsFlag = repository.observeDailyReview(dateNow)
                 .firstOrNull()?.highImpactNews ?: false
             repository.saveDailyReview(entity.copy(highImpactNews = preservedNewsFlag))
         }

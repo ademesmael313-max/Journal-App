@@ -35,6 +35,10 @@ device unless you explicitly export a backup.
   library (emotion, mistake, market condition) auto-seeded with starter tags.
 - **Today** — today's P&L, open trades, a daily **loss-limit meter**, and a
   daily review (mood, discipline score, lesson, pre-market checklist).
+  Note the two "today" definitions: the Today screen and loss meter count
+  whole trades by close date, while the home-screen widget and P&L calendar
+  count each exit on the day it closes (partial exits included) — the Today
+  card says so under its headline.
 - **Rule Streaks** — rewards discipline, not profit: a day is "clean" when
   every trade followed its setup's rules, the loss limit was respected, and
   the daily review was saved. Streak card on Today expands (shared element)
