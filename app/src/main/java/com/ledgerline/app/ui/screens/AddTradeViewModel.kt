@@ -32,6 +32,12 @@ data class ExecutionDraft(
     val price: String = "",
     val quantity: String = "",
     val fee: String = "",
+    /**
+     * Stored fill time when this draft came from an existing trade. Null for
+     * fills added in this editing session, which are stamped at save time.
+     * Preserving it stops an edit from re-dating the trade's whole history.
+     */
+    val executedAt: Instant? = null,
 )
 
 data class AddTradeUiState(
@@ -71,6 +77,14 @@ data class AddTradeUiState(
     /** Original timestamps of the trade being edited, preserved across saves. */
     val loadedOpenTime: Instant? = null,
     val loadedCloseTime: Instant? = null,
+    /**
+     * Trade Replay fields of the trade being edited. This screen never edits
+     * them, so save() carries them over from the stored row (falling back to
+     * these loaded copies) instead of wiping them with entity defaults.
+     */
+    val loadedVoiceNotePath: String? = null,
+    val loadedNextTimeLine: String = "",
+    val loadedReviewedAt: Instant? = null,
 )
 
 @HiltViewModel
@@ -111,6 +125,7 @@ class AddTradeViewModel @Inject constructor(
                         price = exec.price.toPlainString(),
                         quantity = exec.quantity.toPlainString(),
                         fee = if (exec.fee.compareTo(BigDecimal.ZERO) == 0) "" else exec.fee.toPlainString(),
+                        executedAt = exec.executedAt,
                     )
                 }
             } else {
@@ -121,12 +136,10 @@ class AddTradeViewModel @Inject constructor(
             }
             nextLocalId = drafts.size + 1
             val loadedSetup = trade.setupId?.let { repository.getSetup(it) }
-            val restoredChecked: Set<Int> =
-                if (trade.checklistTotal > 0 && trade.checklistMet >= trade.checklistTotal) {
-                    loadedSetup?.rules?.indices?.toSet().orEmpty()
-                } else {
-                    emptySet()
-                }
+            val restoredChecked = restoredCheckedRuleIndexes(
+                trade = trade,
+                setupRules = loadedSetup?.rules.orEmpty(),
+            )
             _uiState.update {
                 it.copy(
                     tradeId = trade.id,
@@ -149,6 +162,9 @@ class AddTradeViewModel @Inject constructor(
                     selectedTagIds = details.tags.map { tag -> tag.id }.toSet(),
                     loadedOpenTime = trade.openTime,
                     loadedCloseTime = trade.closeTime,
+                    loadedVoiceNotePath = trade.voiceNotePath,
+                    loadedNextTimeLine = trade.nextTimeLine,
+                    loadedReviewedAt = trade.reviewedAt,
                 )
             }
             recomputePreview()
@@ -305,18 +321,11 @@ class AddTradeViewModel @Inject constructor(
         val conversionRate = state.conversionRate.toBigDecimalOrNullSafe() ?: BigDecimal.ONE
         val fees = state.fees.toBigDecimalOrNullSafe() ?: BigDecimal.ZERO
 
+        // One timestamp for fills created in this session; fills loaded from
+        // the stored trade keep their original executedAt (see ExecutionDraft).
+        val now = Instant.now()
         val execEntities = state.executions.mapNotNull { draft ->
-            val p = draft.price.toBigDecimalOrNullSafe() ?: return@mapNotNull null
-            val q = draft.quantity.toBigDecimalOrNullSafe() ?: return@mapNotNull null
-            val f = draft.fee.toBigDecimalOrNullSafe() ?: BigDecimal.ZERO
-            TradeExecutionEntity(
-                tradeId = state.tradeId ?: 0L,
-                type = draft.type,
-                price = p,
-                quantity = q,
-                fee = f,
-                executedAt = Instant.now(),
-            )
+            executionEntityForDraft(draft, state.tradeId ?: 0L, now)
         }
 
         val selectedSetup = state.setups.firstOrNull { it.id == state.selectedSetupId }
@@ -333,7 +342,11 @@ class AddTradeViewModel @Inject constructor(
         _uiState.update { it.copy(isSaving = true, errorMessage = null) }
         viewModelScope.launch {
             val accountId = state.accountId ?: repository.getOrCreateDefaultAccount().id
-            val now = Instant.now()
+            // Fields this screen does not edit (timestamps, Trade Replay data)
+            // are copied from the row as stored right now, not from whatever
+            // was loaded into state — so an edit can never wipe a voice note,
+            // next-time line, or reviewed mark recorded elsewhere.
+            val persistedTrade = state.tradeId?.let { repository.getTrade(it)?.trade }
             val entity = TradeEntity(
                 id = state.tradeId ?: 0L,
                 accountId = accountId,
@@ -348,12 +361,15 @@ class AddTradeViewModel @Inject constructor(
                 contractMultiplier = multiplier,
                 conversionRate = conversionRate,
                 fees = fees,
-                openTime = state.loadedOpenTime ?: now,
+                openTime = persistedTrade?.openTime ?: state.loadedOpenTime ?: now,
                 closeTime = if (state.status == TradeStatus.CLOSED) {
-                    state.loadedCloseTime ?: now
+                    persistedTrade?.closeTime ?: state.loadedCloseTime ?: now
                 } else {
                     null
                 },
+                voiceNotePath = persistedTrade?.voiceNotePath ?: state.loadedVoiceNotePath,
+                nextTimeLine = persistedTrade?.nextTimeLine ?: state.loadedNextTimeLine,
+                reviewedAt = persistedTrade?.reviewedAt ?: state.loadedReviewedAt,
                 timeframe = state.timeframe.trim(),
                 notes = state.notes.trim(),
                 checklistMet = checklistMet,
@@ -420,9 +436,67 @@ class AddTradeViewModel @Inject constructor(
         _uiState.update { it.copy(suggestedSize = size) }
     }
 
-    private fun String.toBigDecimalOrNullSafe(): BigDecimal? {
-        val cleaned = trim().replace(",", "")
-        if (cleaned.isEmpty()) return null
-        return runCatching { BigDecimal(cleaned) }.getOrNull()
+}
+
+internal fun String.toBigDecimalOrNullSafe(): BigDecimal? {
+    val cleaned = trim().replace(",", "")
+    if (cleaned.isEmpty()) return null
+    return runCatching { BigDecimal(cleaned) }.getOrNull()
+}
+
+/**
+ * Builds the execution entity for a draft, or null when price/quantity are
+ * missing or unparseable. A draft loaded from storage keeps its original
+ * [ExecutionDraft.executedAt]; only fills added in this session fall back to
+ * [fallbackExecutedAt].
+ */
+internal fun executionEntityForDraft(
+    draft: ExecutionDraft,
+    tradeId: Long,
+    fallbackExecutedAt: Instant,
+): TradeExecutionEntity? {
+    val price = draft.price.toBigDecimalOrNullSafe() ?: return null
+    val quantity = draft.quantity.toBigDecimalOrNullSafe() ?: return null
+    val fee = draft.fee.toBigDecimalOrNullSafe() ?: BigDecimal.ZERO
+    return TradeExecutionEntity(
+        tradeId = tradeId,
+        type = draft.type,
+        price = price,
+        quantity = quantity,
+        fee = fee,
+        executedAt = draft.executedAt ?: fallbackExecutedAt,
+    )
+}
+
+/**
+ * Reconstructs which of [setupRules] were ticked when [trade] was last saved.
+ *
+ * For trades saved by the Rule Streaks-aware entry screen, the checked ticks
+ * are exactly the setup's current rules minus the frozen
+ * [TradeEntity.failedRulesSnapshot] texts (matched as a multiset so duplicate
+ * rule texts behave). The reconstruction is only trusted when its tick count
+ * agrees with the stored snapshot count — otherwise the setup's rules have
+ * changed since, and the pre-streaks all-or-nothing fallback applies:
+ * everything ticked only when the stored checklist was fully met.
+ */
+internal fun restoredCheckedRuleIndexes(trade: TradeEntity, setupRules: List<String>): Set<Int> {
+    if (setupRules.isEmpty()) return emptySet()
+    if (trade.isRuleRated && trade.ruleHasSetup && trade.ruleSnapshotTotal == setupRules.size) {
+        val failedQueue = trade.failedRulesSnapshot.toMutableList()
+        val checked = mutableSetOf<Int>()
+        setupRules.forEachIndexed { index, rule ->
+            val failedIndex = failedQueue.indexOf(rule)
+            if (failedIndex >= 0) {
+                failedQueue.removeAt(failedIndex)
+            } else {
+                checked.add(index)
+            }
+        }
+        if (checked.size == trade.ruleSnapshotMet) return checked
+    }
+    return if (trade.checklistTotal > 0 && trade.checklistMet >= trade.checklistTotal) {
+        setupRules.indices.toSet()
+    } else {
+        emptySet()
     }
 }
