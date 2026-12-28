@@ -7,6 +7,7 @@ import com.ledgerline.app.data.local.entity.DailyMood
 import com.ledgerline.app.data.local.entity.DailyReviewEntity
 import com.ledgerline.app.data.local.entity.TradeStatus
 import com.ledgerline.app.data.repository.JournalRepository
+import com.ledgerline.app.data.repository.SettingsRepository
 import com.ledgerline.app.data.repository.toMetrics
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
@@ -35,6 +37,12 @@ data class TodayUiState(
     val todayWins: Int = 0,
     val todayLosses: Int = 0,
     val openTrades: List<TradeWithDetails> = emptyList(),
+    /** Daily loss limit percent of starting balance; null when the meter is disabled (0). */
+    val lossLimitPercent: BigDecimal? = null,
+    /** Derived currency amount = startingBalance * percent / 100; null when disabled. */
+    val lossLimitAmount: BigDecimal? = null,
+    /** Percent of the daily limit consumed by today's losses (0 when net >= 0). */
+    val lossUsedPercent: BigDecimal = BigDecimal.ZERO,
     val mood: DailyMood = DailyMood.CALM,
     val disciplineScore: Int = 3,
     val lesson: String = "",
@@ -54,6 +62,7 @@ private const val OPEN_PREFIX = "[ ] "
 @HiltViewModel
 class TodayViewModel @Inject constructor(
     private val repository: JournalRepository,
+    private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
     private val today: LocalDate = LocalDate.now(ZoneId.systemDefault())
@@ -67,7 +76,9 @@ class TodayViewModel @Inject constructor(
             combine(
                 repository.observeAllTrades(),
                 repository.observeDailyReview(today),
-            ) { trades, review ->
+                repository.observePrimaryAccount(),
+                settingsRepository.dailyLossLimitPercent,
+            ) { trades, review, account, lossLimitPercent ->
                 val zone = ZoneId.systemDefault()
                 val previous = _uiState.value
 
@@ -109,6 +120,24 @@ class TodayViewModel @Inject constructor(
                     previous
                 }
 
+                val startingBalance = account?.startingBalance ?: BigDecimal("10000.00")
+                val limitAmount = if (lossLimitPercent > BigDecimal.ZERO) {
+                    startingBalance
+                        .multiply(lossLimitPercent)
+                        .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP)
+                } else {
+                    null
+                }
+                val usedPercent = if (limitAmount != null &&
+                    limitAmount > BigDecimal.ZERO && net < BigDecimal.ZERO
+                ) {
+                    net.abs()
+                        .multiply(BigDecimal.valueOf(100))
+                        .divide(limitAmount, 1, RoundingMode.HALF_UP)
+                } else {
+                    BigDecimal.ZERO
+                }
+
                 reviewState.copy(
                     isLoading = false,
                     todayNetPnl = net,
@@ -116,6 +145,9 @@ class TodayViewModel @Inject constructor(
                     todayWins = wins,
                     todayLosses = losses,
                     openTrades = trades.filter { it.trade.status == TradeStatus.OPEN },
+                    lossLimitPercent = if (limitAmount != null) lossLimitPercent else null,
+                    lossLimitAmount = limitAmount,
+                    lossUsedPercent = usedPercent,
                 )
             }.collect { merged ->
                 _uiState.value = merged

@@ -26,4 +26,7 @@ sealed interface Route {
 
     @Serializable
     data class SetupDetail(val setupId: Long) : Route
+
+    @Serializable
+    data object Settings : Route
 }

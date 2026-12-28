@@ -7,6 +7,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
@@ -17,12 +19,21 @@ import com.ledgerline.app.ui.screens.AddTradeScreen
 import com.ledgerline.app.ui.screens.InsightsScreen
 import com.ledgerline.app.ui.screens.JournalScreen
 import com.ledgerline.app.ui.screens.PlaybookScreen
+import com.ledgerline.app.ui.screens.SettingsScreen
 import com.ledgerline.app.ui.screens.SetupDetailScreen
 import com.ledgerline.app.ui.screens.TodayScreen
 import com.ledgerline.app.ui.screens.TradeDetailScreen
 
 private const val FADE_THROUGH_DURATION_MS = 210
+private const val PUSH_DURATION_MS = 260
+private const val POP_DURATION_MS = 200
 
+/**
+ * Top-level tabs use Material's fade-through (fade + slight scale). Pushed
+ * screens (detail, editor, settings) rise gently with a vertical slide.
+ * Predictive back follows the incoming screen on gesture-capable devices
+ * (manifest: android:enableOnBackInvokedCallback="true").
+ */
 @Composable
 fun LedgerlineNavHost(
     navController: NavHostController,
@@ -41,6 +52,28 @@ fun LedgerlineNavHost(
     } else {
         ExitTransition.None
     }
+    val pushEnter: EnterTransition = if (animationsEnabled) {
+        fadeIn(animationSpec = tween(PUSH_DURATION_MS)) +
+            slideInVertically(animationSpec = tween(PUSH_DURATION_MS)) { it / 12 }
+    } else {
+        EnterTransition.None
+    }
+    val pushExit: ExitTransition = if (animationsEnabled) {
+        fadeOut(animationSpec = tween(150))
+    } else {
+        ExitTransition.None
+    }
+    val pushPopEnter: EnterTransition = if (animationsEnabled) {
+        fadeIn(animationSpec = tween(POP_DURATION_MS))
+    } else {
+        EnterTransition.None
+    }
+    val pushPopExit: ExitTransition = if (animationsEnabled) {
+        fadeOut(animationSpec = tween(POP_DURATION_MS)) +
+            slideOutVertically(animationSpec = tween(POP_DURATION_MS)) { it / 12 }
+    } else {
+        ExitTransition.None
+    }
 
     NavHost(
         navController = navController,
@@ -50,10 +83,13 @@ fun LedgerlineNavHost(
         exitTransition = { tabExit },
         popEnterTransition = { tabEnter },
         popExitTransition = { tabExit },
+        predictivePopEnterTransition = { pushPopEnter },
+        predictivePopExitTransition = { pushPopExit },
     ) {
         composable<Route.Today> {
             TodayScreen(
                 onOpenTrade = { id -> navController.navigate(Route.TradeDetail(id)) },
+                onOpenSettings = { navController.navigate(Route.Settings) },
             )
         }
         composable<Route.Journal> {
@@ -70,14 +106,24 @@ fun LedgerlineNavHost(
                 onOpenSetup = { id -> navController.navigate(Route.SetupDetail(id)) },
             )
         }
-        composable<Route.AddTrade> { backStackEntry ->
+        composable<Route.AddTrade>(
+            enterTransition = { pushEnter },
+            exitTransition = { pushExit },
+            popEnterTransition = { pushPopEnter },
+            popExitTransition = { pushPopExit },
+        ) { backStackEntry ->
             val args = backStackEntry.toRoute<Route.AddTrade>()
             AddTradeScreen(
                 tradeId = args.tradeId,
                 onBack = { navController.popBackStack() },
             )
         }
-        composable<Route.TradeDetail> { backStackEntry ->
+        composable<Route.TradeDetail>(
+            enterTransition = { pushEnter },
+            exitTransition = { pushExit },
+            popEnterTransition = { pushPopEnter },
+            popExitTransition = { pushPopExit },
+        ) { backStackEntry ->
             val args = backStackEntry.toRoute<Route.TradeDetail>()
             TradeDetailScreen(
                 tradeId = args.tradeId,
@@ -85,12 +131,27 @@ fun LedgerlineNavHost(
                 onEdit = { id -> navController.navigate(Route.AddTrade(id)) },
             )
         }
-        composable<Route.SetupDetail> { backStackEntry ->
+        composable<Route.SetupDetail>(
+            enterTransition = { pushEnter },
+            exitTransition = { pushExit },
+            popEnterTransition = { pushPopEnter },
+            popExitTransition = { pushPopExit },
+        ) { backStackEntry ->
             val args = backStackEntry.toRoute<Route.SetupDetail>()
             SetupDetailScreen(
                 setupId = args.setupId,
                 onBack = { navController.popBackStack() },
                 onOpenTrade = { id -> navController.navigate(Route.TradeDetail(id)) },
+            )
+        }
+        composable<Route.Settings>(
+            enterTransition = { pushEnter },
+            exitTransition = { pushExit },
+            popEnterTransition = { pushPopEnter },
+            popExitTransition = { pushPopExit },
+        ) {
+            SettingsScreen(
+                onBack = { navController.popBackStack() },
             )
         }
     }
