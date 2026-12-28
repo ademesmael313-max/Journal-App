@@ -24,6 +24,12 @@ device unless you explicitly export a backup.
 - **Insights** — equity curve (drag to scrub), drawdown chart, 30-day P&L
   calendar, breakdowns by setup/symbol/weekday/hour/emotion, and a dashed
   "what-if excluding symbol" hindsight overlay.
+- **P&L calendar** (Insights → P&L calendar) — full month view of daily
+  realized P&L by exit day (partial exits count on the day they close, device
+  time zone), swipeable months, per-account or single-currency all-accounts,
+  $ / R / % of day-start balance toggle, hide-amounts eye, checklist/news
+  day markers, weekly totals, and a day sheet with intraday cumulative P&L,
+  the daily note, and tap-through to each trade.
 - **Playbook** — define setups with rules checklists and track each setup's
   real win rate / avg R / net P&L; attach example chart screenshots; a tag
   library (emotion, mistake, market condition) auto-seeded with starter tags.

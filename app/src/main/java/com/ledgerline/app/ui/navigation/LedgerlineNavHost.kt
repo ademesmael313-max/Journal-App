@@ -23,6 +23,7 @@ import com.ledgerline.app.ui.screens.JournalScreen
 import com.ledgerline.app.ui.screens.MissedTradeDetailScreen
 import com.ledgerline.app.ui.screens.MissedTradeScreen
 import com.ledgerline.app.ui.screens.PlaybookScreen
+import com.ledgerline.app.ui.screens.PnlCalendarScreen
 import com.ledgerline.app.ui.screens.SettingsScreen
 import com.ledgerline.app.ui.screens.SetupDetailScreen
 import com.ledgerline.app.ui.screens.StreakDetailScreen
@@ -150,7 +151,21 @@ fun LedgerlineNavHost(
             )
         }
         composable<Route.Insights> {
-            InsightsScreen()
+            InsightsScreen(
+                onOpenPnlCalendar = { navController.navigate(Route.PnlCalendar) },
+            )
+        }
+        composable<Route.PnlCalendar>(
+            enterTransition = { pushEnter },
+            exitTransition = { pushExit },
+            popEnterTransition = { pushPopEnter },
+            popExitTransition = { pushPopExit },
+        ) {
+            PnlCalendarScreen(
+                onBack = { navController.popBackStack() },
+                onOpenTrade = { id -> navController.navigate(Route.TradeDetail(id)) },
+                animationsEnabled = animationsEnabled,
+            )
         }
         composable<Route.Playbook> {
             PlaybookScreen(

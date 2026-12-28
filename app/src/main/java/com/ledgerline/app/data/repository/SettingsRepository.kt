@@ -49,6 +49,15 @@ class SettingsRepository @Inject constructor(
         dataStore.edit { prefs -> prefs[KEY_WIDGET_HIDE_AMOUNTS] = hideAmounts }
     }
 
+    /** Whether P&L calendar amounts are hidden (eye toggle on that screen). Default: visible. */
+    val calendarHideAmounts: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_CALENDAR_HIDE_AMOUNTS] ?: false
+    }
+
+    suspend fun setCalendarHideAmounts(hideAmounts: Boolean) {
+        dataStore.edit { prefs -> prefs[KEY_CALENDAR_HIDE_AMOUNTS] = hideAmounts }
+    }
+
     /**
      * Daily loss limit as a percent of the account starting balance
      * (e.g. "2" = 2%). Defaults to 2%; a stored "0" disables the meter.
@@ -102,6 +111,7 @@ class SettingsRepository @Inject constructor(
     private companion object {
         val KEY_APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
         val KEY_WIDGET_HIDE_AMOUNTS = booleanPreferencesKey("widget_hide_amounts")
+        val KEY_CALENDAR_HIDE_AMOUNTS = booleanPreferencesKey("calendar_hide_amounts")
         val KEY_DAILY_LOSS_LIMIT_PERCENT = stringPreferencesKey("daily_loss_limit_percent")
         val KEY_DYNAMIC_COLOR_ENABLED = booleanPreferencesKey("dynamic_color_enabled")
         val KEY_SEEN_STREAK_MILESTONES = stringPreferencesKey("seen_streak_milestones")

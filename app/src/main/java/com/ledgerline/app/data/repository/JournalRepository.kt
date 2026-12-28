@@ -31,6 +31,9 @@ import com.ledgerline.app.domain.replay.ReplayTradeInput
 import com.ledgerline.app.domain.widget.WidgetAccountInput
 import com.ledgerline.app.domain.widget.WidgetExecutionInput
 import com.ledgerline.app.domain.widget.WidgetTradeInput
+import com.ledgerline.app.domain.calendar.CalendarAccountInput
+import com.ledgerline.app.domain.calendar.CalendarExecutionInput
+import com.ledgerline.app.domain.calendar.CalendarTradeInput
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
 import java.math.BigDecimal
@@ -215,6 +218,16 @@ class JournalRepository @Inject constructor(
     suspend fun saveDailyReview(review: DailyReviewEntity) {
         dailyReviewDao.upsert(review)
     }
+
+    /**
+     * Flags/unflags a day as high-impact news (P&L calendar marker), creating
+     * the daily-review row on first use so flagging never needs a prior review.
+     */
+    suspend fun setDailyReviewHighImpactNews(date: LocalDate, flagged: Boolean) {
+        val current = dailyReviewDao.observeByDate(date).firstOrNull()
+            ?: DailyReviewEntity(date = date)
+        dailyReviewDao.upsert(current.copy(highImpactNews = flagged))
+    }
 }
 
 /** Starter tags inserted once so emotion/mistake/market tagging works out of the box. */
@@ -270,6 +283,37 @@ fun TradeWithDetails.toWidgetInput(): WidgetTradeInput =
 
 fun AccountEntity.toWidgetInput(): WidgetAccountInput =
     WidgetAccountInput(
+        id = id,
+        name = name,
+        currency = currency,
+        startingBalance = startingBalance,
+    )
+
+/** Calendar mapper (next to [toMetrics]): keeps execution timestamps for per-exit day attribution. */
+fun TradeWithDetails.toCalendarInput(): CalendarTradeInput =
+    CalendarTradeInput(
+        tradeId = trade.id,
+        accountId = trade.accountId,
+        symbol = trade.symbol,
+        direction = trade.direction,
+        status = trade.status,
+        executions = executions.map { execution ->
+            CalendarExecutionInput(
+                type = execution.type,
+                price = execution.price,
+                quantity = execution.quantity,
+                fee = execution.fee,
+                executedAt = execution.executedAt,
+            )
+        },
+        initialStop = trade.initialStop,
+        contractMultiplier = trade.contractMultiplier,
+        conversionRate = trade.conversionRate,
+        tradeFees = trade.fees,
+    )
+
+fun AccountEntity.toCalendarInput(): CalendarAccountInput =
+    CalendarAccountInput(
         id = id,
         name = name,
         currency = currency,

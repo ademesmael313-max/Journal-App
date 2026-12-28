@@ -16,7 +16,10 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Insights
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LargeTopAppBar
@@ -32,6 +35,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -47,6 +52,7 @@ import java.math.BigDecimal
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InsightsScreen(
+    onOpenPnlCalendar: () -> Unit = {},
     viewModel: InsightsViewModel = hiltViewModel(),
     modifier: Modifier = Modifier,
 ) {
@@ -75,12 +81,18 @@ fun InsightsScreen(
                 }
             }
             (!state.hasTrades || state.stats == null) && state.missedInsights == null -> {
-                PlaceholderScreenState(
-                    icon = Icons.Outlined.Insights,
-                    title = "Analytics unlock with closed trades",
-                    subtitle = "Log and close trades to view your equity curve, drawdown, calendar heatmap, and breakdowns.",
-                    modifier = Modifier.padding(bottom = 48.dp),
-                )
+                Column(modifier = Modifier.fillMaxSize()) {
+                    PlaceholderScreenState(
+                        icon = Icons.Outlined.Insights,
+                        title = "Analytics unlock with closed trades",
+                        subtitle = "Log and close trades to view your equity curve, drawdown, calendar heatmap, and breakdowns.",
+                        modifier = Modifier.weight(1f).padding(bottom = 48.dp),
+                    )
+                    PnlCalendarEntryCard(
+                        onClick = onOpenPnlCalendar,
+                        modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp),
+                    )
+                }
             }
             state.stats == null -> {
                 // Missed trades only — real-trade analytics need closed trades,
@@ -89,6 +101,9 @@ fun InsightsScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    item {
+                        PnlCalendarEntryCard(onClick = onOpenPnlCalendar)
+                    }
                     item {
                         MissedInsightsCard(state.missedInsights!!)
                     }
@@ -102,6 +117,11 @@ fun InsightsScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    // P&L calendar (full month view, opened as its own screen)
+                    item {
+                        PnlCalendarEntryCard(onClick = onOpenPnlCalendar)
+                    }
+
                     // Key stats grid
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -422,6 +442,51 @@ private fun MissedBreakdownColumn(title: String, rows: List<Pair<String, Int>>) 
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
+        }
+    }
+}
+
+/** Entry point to the full P&L calendar screen (daily P&L by exit day). */
+@Composable
+private fun PnlCalendarEntryCard(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .semantics(mergeDescendants = true) {
+                contentDescription = "P&L calendar. Daily profit and loss by exit day."
+            },
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.CalendarMonth,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Column(
+                modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text("P&L calendar", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "Daily P&L by exit day · $ / R / % of balance",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

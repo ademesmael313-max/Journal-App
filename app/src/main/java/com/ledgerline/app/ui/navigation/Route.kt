@@ -43,4 +43,8 @@ sealed interface Route {
     /** Trade Replay story; weekQueue replays all unreviewed trades of the week. */
     @Serializable
     data class TradeReplay(val tradeId: Long? = null, val weekQueue: Boolean = false) : Route
+
+    /** P&L calendar: daily realized P&L by exit day, opened from Insights. */
+    @Serializable
+    data object PnlCalendar : Route
 }

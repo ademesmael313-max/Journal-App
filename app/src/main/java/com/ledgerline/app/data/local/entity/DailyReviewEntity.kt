@@ -15,4 +15,7 @@ data class DailyReviewEntity(
     val lesson: String = "",
     @ColumnInfo(name = "pre_market_checklist")
     val preMarketChecklist: List<String> = emptyList(),
+    /** Manually flagged high-impact news day (P&L calendar marker). The app is offline, so the trader sets this themselves. */
+    @ColumnInfo(name = "high_impact_news")
+    val highImpactNews: Boolean = false,
 )
