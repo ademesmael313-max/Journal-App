@@ -145,19 +145,23 @@ class LedgerlineWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = LedgerlineWidget()
 }
 
-/** Day/night providers built from the app's own palette (dark-first theme). */
+/**
+ * Providers built from the app's own (dark-first) palette. Glance 1.1.1 has
+ * no day/night ColorProvider factory, so the widget always renders the
+ * dark palette, matching the app's default theme.
+ */
 private object WidgetPalette {
-    val surface = ColorProvider(day = LightSurface, night = DarkSurface)
-    val onSurface = ColorProvider(day = LightOnSurface, night = DarkOnSurface)
-    val onSurfaceVariant = ColorProvider(day = LightOnSurfaceVariant, night = DarkOnSurfaceVariant)
-    val primary = ColorProvider(day = AccentTealDark, night = AccentTeal)
-    val onPrimary = ColorProvider(day = Color.White, night = Color(0xFF06201D))
-    val profit = ColorProvider(day = ProfitGreenLight, night = ProfitGreenDark)
-    val loss = ColorProvider(day = LossRedLight, night = LossRedDark)
-    val breakeven = ColorProvider(day = BreakevenNeutralLight, night = BreakevenNeutralDark)
-    val warning = ColorProvider(day = WarningAmberLight, night = WarningAmberDark)
-    val track = ColorProvider(day = LightSurfaceVariant, night = DarkSurfaceVariant)
-    val outline = ColorProvider(day = LightOutline, night = DarkOutline)
+    val surface = ColorProvider(DarkSurface)
+    val onSurface = ColorProvider(DarkOnSurface)
+    val onSurfaceVariant = ColorProvider(DarkOnSurfaceVariant)
+    val primary = ColorProvider(AccentTeal)
+    val onPrimary = ColorProvider(Color(0xFF06201D))
+    val profit = ColorProvider(ProfitGreenDark)
+    val loss = ColorProvider(LossRedDark)
+    val breakeven = ColorProvider(BreakevenNeutralDark)
+    val warning = ColorProvider(WarningAmberDark)
+    val track = ColorProvider(DarkSurfaceVariant)
+    val outline = ColorProvider(DarkOutline)
 }
 
 private fun labelStyle(color: ColorProvider, size: Int = 11) = TextStyle(
@@ -391,6 +395,7 @@ private fun LimitBar(state: WidgetTodayState.Content) {
                 .width((totalWidth.value * fraction).dp)
                 .height(8.dp)
                 .background(barColor),
+            content = {},
         )
     }
 
