@@ -228,6 +228,10 @@ private fun LedgerlineRoot(
         navController.navigate(Route.AddTrade())
     }
 
+    val onAddMissedTrade: () -> Unit = {
+        navController.navigate(Route.MissedTrade())
+    }
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         bottomBar = {
@@ -236,6 +240,8 @@ private fun LedgerlineRoot(
                     currentDestination = activeTopLevel,
                     onNavigate = onNavigateTopLevel,
                     onAddTrade = onAddTrade,
+                    onAddMissedTrade = onAddMissedTrade,
+                    animationsEnabled = animationsEnabled,
                 )
             }
         },
@@ -246,6 +252,8 @@ private fun LedgerlineRoot(
                     currentDestination = activeTopLevel,
                     onNavigate = onNavigateTopLevel,
                     onAddTrade = onAddTrade,
+                    onAddMissedTrade = onAddMissedTrade,
+                    animationsEnabled = animationsEnabled,
                 )
             }
             LedgerlineNavHost(

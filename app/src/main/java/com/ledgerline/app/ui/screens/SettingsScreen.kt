@@ -77,6 +77,11 @@ fun SettingsScreen(
     ) { uri ->
         if (uri != null) viewModel.exportTradesCsv(uri)
     }
+    val missedCsvExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv"),
+    ) { uri ->
+        if (uri != null) viewModel.exportMissedTradesCsv(uri)
+    }
     val csvImportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -234,7 +239,7 @@ fun SettingsScreen(
             // ---- Data backup ----
             SettingsSectionCard(title = "Backup & data") {
                 Text(
-                    text = "Full backup (.zip) contains your database and attached screenshots. Store it somewhere safe — restoring replaces the current journal and restarts the app.",
+                    text = "Full backup (.zip) contains your database (including missed trades) and attached screenshots. Store it somewhere safe — restoring replaces the current journal and restarts the app.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -258,6 +263,12 @@ fun SettingsScreen(
                     label = "Export trades CSV",
                     enabled = !state.isBusy,
                     onClick = { csvExportLauncher.launch("ledgerline-trades.csv") },
+                )
+                SettingsActionButton(
+                    icon = { Icon(Icons.Outlined.Description, contentDescription = null) },
+                    label = "Export missed trades CSV",
+                    enabled = !state.isBusy,
+                    onClick = { missedCsvExportLauncher.launch("ledgerline-missed-trades.csv") },
                 )
                 SettingsActionButton(
                     icon = { Icon(Icons.Rounded.FileUpload, contentDescription = null) },

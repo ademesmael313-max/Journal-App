@@ -2,6 +2,7 @@ package com.ledgerline.app.data.repository
 
 import com.ledgerline.app.data.local.dao.AccountDao
 import com.ledgerline.app.data.local.dao.DailyReviewDao
+import com.ledgerline.app.data.local.dao.MissedTradeDao
 import com.ledgerline.app.data.local.dao.ScreenshotDao
 import com.ledgerline.app.data.local.dao.SetupDao
 import com.ledgerline.app.data.local.dao.TagDao
@@ -9,6 +10,7 @@ import com.ledgerline.app.data.local.dao.TradeDao
 import com.ledgerline.app.data.local.dao.TradeWithDetails
 import com.ledgerline.app.data.local.entity.AccountEntity
 import com.ledgerline.app.data.local.entity.DailyReviewEntity
+import com.ledgerline.app.data.local.entity.MissedTradeEntity
 import com.ledgerline.app.data.local.entity.ScreenshotEntity
 import com.ledgerline.app.data.local.entity.SetupEntity
 import com.ledgerline.app.data.local.entity.TagCategory
@@ -37,6 +39,7 @@ class JournalRepository @Inject constructor(
     private val tagDao: TagDao,
     private val screenshotDao: ScreenshotDao,
     private val dailyReviewDao: DailyReviewDao,
+    private val missedTradeDao: MissedTradeDao,
 ) {
     fun observePrimaryAccount(): Flow<AccountEntity?> = accountDao.observePrimary()
 
@@ -168,6 +171,21 @@ class JournalRepository @Inject constructor(
     fun observeDailyReview(date: LocalDate): Flow<DailyReviewEntity?> = dailyReviewDao.observeByDate(date)
 
     fun observeAllDailyReviews(): Flow<List<DailyReviewEntity>> = dailyReviewDao.observeAll()
+
+    // ---------- Missed trades (isolated from real-trade statistics) ----------
+
+    fun observeMissedTrades(): Flow<List<MissedTradeEntity>> = missedTradeDao.observeAll()
+
+    fun observeMissedTrade(id: Long): Flow<MissedTradeEntity?> = missedTradeDao.observeById(id)
+
+    suspend fun getMissedTrade(id: Long): MissedTradeEntity? = missedTradeDao.getById(id)
+
+    suspend fun saveMissedTrade(missedTrade: MissedTradeEntity): Long =
+        missedTradeDao.save(missedTrade)
+
+    suspend fun deleteMissedTrade(missedTrade: MissedTradeEntity) {
+        missedTradeDao.delete(missedTrade)
+    }
 
     suspend fun saveDailyReview(review: DailyReviewEntity) {
         dailyReviewDao.upsert(review)

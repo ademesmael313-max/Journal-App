@@ -3,6 +3,7 @@ package com.ledgerline.app.ui.screens
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ledgerline.app.data.local.dao.TradeWithDetails
+import com.ledgerline.app.data.local.entity.MissedTradeEntity
 import com.ledgerline.app.data.local.entity.TradeDirection
 import com.ledgerline.app.data.local.entity.TradeStatus
 import com.ledgerline.app.data.repository.JournalRepository
@@ -29,6 +30,11 @@ enum class JournalFilter(val label: String) {
     SHORT("Short"),
 }
 
+enum class JournalSegment(val label: String) {
+    TAKEN("Taken"),
+    MISSED("Missed"),
+}
+
 data class JournalTradeItem(
     val details: TradeWithDetails,
     val metrics: TradeMetrics,
@@ -41,11 +47,26 @@ data class JournalDayGroup(
     val items: List<JournalTradeItem>,
 )
 
+data class MissedItem(
+    val missed: MissedTradeEntity,
+    val setupName: String?,
+)
+
 data class JournalUiState(
     val query: String = "",
     val selectedFilter: JournalFilter = JournalFilter.ALL,
+    val segment: JournalSegment = JournalSegment.TAKEN,
     val groups: List<JournalDayGroup> = emptyList(),
+    val missedItems: List<MissedItem> = emptyList(),
+    val takenCount: Int = 0,
+    val missedCount: Int = 0,
     val isLoading: Boolean = true,
+)
+
+private data class MissedHolder(
+    val items: List<MissedItem>,
+    val totalCount: Int,
+    val segment: JournalSegment,
 )
 
 @HiltViewModel
@@ -55,14 +76,49 @@ class JournalViewModel @Inject constructor(
 
     private val queryFlow = MutableStateFlow("")
     private val filterFlow = MutableStateFlow(JournalFilter.ALL)
+    private val segmentFlow = MutableStateFlow(JournalSegment.TAKEN)
     private var lastDeleted: TradeWithDetails? = null
+    private var lastDeletedMissed: MissedTradeEntity? = null
+
+    private val missedHolderFlow = combine(
+        repository.observeMissedTrades(),
+        repository.observeSetups(),
+        queryFlow,
+        segmentFlow,
+    ) { missedTrades, setups, query, segment ->
+        val zone = ZoneId.systemDefault()
+        val setupsById = setups.associateBy { it.id }
+        val trimmedQuery = query.trim().lowercase()
+        val items = missedTrades
+            .filter { missed ->
+                if (trimmedQuery.isEmpty()) {
+                    true
+                } else {
+                    val setupName = setupsById[missed.setupId]?.name.orEmpty()
+                    missed.symbol.lowercase().contains(trimmedQuery) ||
+                        setupName.lowercase().contains(trimmedQuery) ||
+                        missed.reason.label.lowercase().contains(trimmedQuery) ||
+                        missed.note.lowercase().contains(trimmedQuery)
+                }
+            }
+            .map { missed ->
+                MissedItem(
+                    missed = missed,
+                    setupName = setupsById[missed.setupId]?.name,
+                )
+            }
+        // Keep sort deterministic regardless of DAO ordering assumptions.
+        val sorted = items.sortedByDescending { it.missed.missedAt }
+        MissedHolder(items = sorted, totalCount = missedTrades.size, segment = segment)
+    }
 
     val uiState: StateFlow<JournalUiState> = combine(
         repository.observeAllTrades(),
-        queryFlow,
+        missedHolderFlow,
         filterFlow,
-    ) { trades, query, filter ->
+    ) { trades, missedHolder, filter ->
         val zone = ZoneId.systemDefault()
+        val query = queryFlow.value
         val trimmedQuery = query.trim().lowercase()
 
         val filtered = trades.filter { details ->
@@ -106,7 +162,11 @@ class JournalViewModel @Inject constructor(
         JournalUiState(
             query = query,
             selectedFilter = filter,
+            segment = missedHolder.segment,
             groups = groups,
+            missedItems = missedHolder.items,
+            takenCount = trades.size,
+            missedCount = missedHolder.totalCount,
             isLoading = false,
         )
     }.stateIn(
@@ -123,6 +183,10 @@ class JournalViewModel @Inject constructor(
         filterFlow.value = filter
     }
 
+    fun onSegmentChange(segment: JournalSegment) {
+        segmentFlow.value = segment
+    }
+
     fun deleteTrade(details: TradeWithDetails) {
         lastDeleted = details
         viewModelScope.launch {
@@ -135,6 +199,23 @@ class JournalViewModel @Inject constructor(
         lastDeleted = null
         viewModelScope.launch {
             repository.restoreTrade(snapshot)
+        }
+    }
+
+    fun deleteMissedTrade(missed: MissedTradeEntity) {
+        lastDeletedMissed = missed
+        viewModelScope.launch {
+            repository.deleteMissedTrade(missed)
+        }
+    }
+
+    fun undoMissedDelete() {
+        val snapshot = lastDeletedMissed ?: return
+        lastDeletedMissed = null
+        viewModelScope.launch {
+            // Screenshot file is intentionally kept on swipe-delete so Undo
+            // restores the exact card; permanent deletion happens from detail.
+            repository.saveMissedTrade(snapshot.copy(id = 0L))
         }
     }
 }

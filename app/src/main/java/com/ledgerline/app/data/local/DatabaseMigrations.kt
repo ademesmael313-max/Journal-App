@@ -39,5 +39,47 @@ object DatabaseMigrations {
         }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2)
+    /**
+     * v2 -> v3 (Missed Trades): separate `missed_trades` table.
+     *
+     * A brand-new table, so existing data is untouched. The DDL mirrors the
+     * Room-generated schema for MissedTradeEntity exactly: enum columns are
+     * TEXT via type converters, BigDecimal prices are TEXT, Instant is
+     * INTEGER (epoch millis), and setup_id SET NULLs when a setup is deleted.
+     */
+    val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `missed_trades` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`setup_id` INTEGER, " +
+                    "`symbol` TEXT NOT NULL, " +
+                    "`direction` TEXT NOT NULL, " +
+                    "`reason` TEXT NOT NULL, " +
+                    "`entry_price` TEXT, " +
+                    "`stop_price` TEXT, " +
+                    "`target_price` TEXT, " +
+                    "`outcome` TEXT NOT NULL, " +
+                    "`note` TEXT NOT NULL, " +
+                    "`screenshot_path` TEXT, " +
+                    "`missed_at` INTEGER NOT NULL, " +
+                    "FOREIGN KEY(`setup_id`) REFERENCES `setups`(`id`) " +
+                    "ON UPDATE NO ACTION ON DELETE SET NULL)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_missed_trades_setup_id` " +
+                    "ON `missed_trades` (`setup_id`)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_missed_trades_missed_at` " +
+                    "ON `missed_trades` (`missed_at`)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_missed_trades_reason` " +
+                    "ON `missed_trades` (`reason`)",
+            )
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
 }

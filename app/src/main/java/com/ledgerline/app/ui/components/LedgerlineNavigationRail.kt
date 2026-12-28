@@ -6,9 +6,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -16,10 +13,10 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ledgerline.app.R
 import com.ledgerline.app.ui.navigation.TopLevelDestination
@@ -33,9 +30,10 @@ fun LedgerlineNavigationRail(
     currentDestination: TopLevelDestination?,
     onNavigate: (TopLevelDestination) -> Unit,
     onAddTrade: () -> Unit,
+    onAddMissedTrade: () -> Unit,
+    animationsEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val addDescription = stringResource(R.string.cd_add_trade)
     NavigationRail(
         modifier = modifier
             .fillMaxHeight()
@@ -43,20 +41,15 @@ fun LedgerlineNavigationRail(
         containerColor = MaterialTheme.colorScheme.surface,
         header = {
             Spacer(modifier = Modifier.height(8.dp))
-            FloatingActionButton(
-                onClick = onAddTrade,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 0.dp),
-                modifier = Modifier
-                    .padding(bottom = 12.dp)
-                    .semantics { contentDescription = addDescription },
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = null,
-                )
-            }
+            LedgerlineAddButton(
+                onAddTrade = onAddTrade,
+                onAddMissedTrade = onAddMissedTrade,
+                animationsEnabled = animationsEnabled,
+                size = 56.dp,
+                menuAlignment = Alignment.TopStart,
+                menuTransformOrigin = TransformOrigin(0f, 0f),
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
         },
     ) {
         TopLevelDestination.entries.forEach { destination ->

@@ -32,4 +32,11 @@ sealed interface Route {
 
     @Serializable
     data object StreakDetail : Route
+
+    /** Add or edit a missed trade; null id = create, date/time defaults to now. */
+    @Serializable
+    data class MissedTrade(val missedTradeId: Long? = null) : Route
+
+    @Serializable
+    data class MissedTradeDetail(val missedTradeId: Long) : Route
 }

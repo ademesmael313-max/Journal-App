@@ -2,6 +2,8 @@ package com.ledgerline.app.ui.screens
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.ledgerline.app.data.local.entity.MissedTradeEntity
+import com.ledgerline.app.data.local.entity.SetupEntity
 import com.ledgerline.app.data.local.entity.TagCategory
 import com.ledgerline.app.data.local.entity.TradeStatus
 import com.ledgerline.app.data.repository.JournalRepository
@@ -9,6 +11,7 @@ import com.ledgerline.app.data.repository.toMetrics
 import com.ledgerline.app.domain.calc.ClosedTradeSummary
 import com.ledgerline.app.domain.calc.PortfolioStats
 import com.ledgerline.app.domain.calc.StatsCalculator
+import com.ledgerline.app.domain.missed.MissedTradeCalculator
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -51,6 +54,18 @@ enum class BreakdownDimension(val label: String) {
     EMOTION("Emotion"),
 }
 
+/**
+ * Missed-trade aggregates. Deliberately separate from PortfolioStats: missed
+ * trades never affect real P&L, win rate, equity, drawdown, or streaks.
+ */
+data class MissedInsights(
+    val totalMissed: Int = 0,
+    val byReason: List<Pair<String, Int>> = emptyList(),
+    val bySetup: List<Pair<String, Int>> = emptyList(),
+    val byHour: List<Pair<String, Int>> = emptyList(),
+    val totals: MissedTradeCalculator.MissedOutcomeTotals? = null,
+)
+
 data class InsightsUiState(
     val isLoading: Boolean = true,
     val hasTrades: Boolean = false,
@@ -62,6 +77,7 @@ data class InsightsUiState(
     val calendarDays: List<CalendarDayCell> = emptyList(),
     val selectedDimension: BreakdownDimension = BreakdownDimension.SYMBOL,
     val breakdowns: Map<BreakdownDimension, List<BreakdownRow>> = emptyMap(),
+    val missedInsights: MissedInsights? = null,
 )
 
 @HiltViewModel
@@ -72,12 +88,20 @@ class InsightsViewModel @Inject constructor(
     private val excludedSymbolFlow = MutableStateFlow<String?>(null)
     private val dimensionFlow = MutableStateFlow(BreakdownDimension.SYMBOL)
 
+    private val missedInsightsFlow = combine(
+        repository.observeMissedTrades(),
+        repository.observeSetups(),
+    ) { missedTrades, setups ->
+        buildMissedInsights(missedTrades, setups)
+    }
+
     val uiState: StateFlow<InsightsUiState> = combine(
         repository.observePrimaryAccount(),
         repository.observeAllTrades(),
         excludedSymbolFlow,
         dimensionFlow,
-    ) { account, allTrades, excludedSymbol, dimension ->
+        missedInsightsFlow,
+    ) { account, allTrades, excludedSymbol, dimension, missedHolder ->
         val zone = ZoneId.systemDefault()
         val startingBalance = account?.startingBalance ?: BigDecimal("10000.00")
 
@@ -90,6 +114,7 @@ class InsightsViewModel @Inject constructor(
                 isLoading = false,
                 hasTrades = false,
                 selectedDimension = dimension,
+                missedInsights = missedHolder.takeIf { it.totalMissed > 0 },
             )
         }
 
@@ -162,6 +187,7 @@ class InsightsViewModel @Inject constructor(
             calendarDays = calendarDays,
             selectedDimension = dimension,
             breakdowns = breakdowns,
+            missedInsights = missedHolder.takeIf { it.totalMissed > 0 },
         )
     }.stateIn(
         scope = viewModelScope,
@@ -175,6 +201,55 @@ class InsightsViewModel @Inject constructor(
 
     fun selectDimension(dimension: BreakdownDimension) {
         dimensionFlow.value = dimension
+    }
+
+    private fun buildMissedInsights(
+        missedTrades: List<MissedTradeEntity>,
+        setups: List<SetupEntity>,
+    ): MissedInsights {
+        if (missedTrades.isEmpty()) return MissedInsights()
+        val zone = ZoneId.systemDefault()
+        val setupsById = setups.associateBy { it.id }
+
+        val byReason = missedTrades
+            .groupBy { missed ->
+                if (missed.reason.isDiscipline) {
+                    "${missed.reason.label} · discipline"
+                } else {
+                    missed.reason.label
+                }
+            }
+            .map { (label, group) -> label to group.size }
+            .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first })
+
+        val bySetup = missedTrades
+            .groupBy { missed -> setupsById[missed.setupId]?.name ?: "No setup" }
+            .map { (label, group) -> label to group.size }
+            .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first })
+
+        val byHour = missedTrades
+            .groupBy { "%02d:00".format(it.missedAt.atZone(zone).hour) }
+            .map { (label, group) -> label to group.size }
+            .sortedBy { it.first }
+
+        val totals = MissedTradeCalculator.summarize(
+            missedTrades.map { missed ->
+                missed.outcome to MissedTradeCalculator.hypotheticalR(
+                    entry = missed.entryPrice,
+                    stop = missed.stopPrice,
+                    target = missed.targetPrice,
+                    outcome = missed.outcome,
+                )
+            },
+        )
+
+        return MissedInsights(
+            totalMissed = missedTrades.size,
+            byReason = byReason,
+            bySetup = bySetup,
+            byHour = byHour,
+            totals = totals,
+        )
     }
 
     private fun buildEquityCurve(

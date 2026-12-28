@@ -11,6 +11,16 @@ device unless you explicitly export a backup.
   preview, and a built-in position-size calculator.
 - **Journal** — searchable timeline grouped by day, filters, swipe-to-edit /
   swipe-to-delete with Undo.
+- **Missed Trades** — long-press the + button → "Log missed trade" to capture
+  valid setups you saw but skipped (<15s: symbol, long/short, setup, reason,
+  optional screenshot/prices; date/time defaults to now). Missed trades live
+  in a separate table (schema v3) and never affect real P&L, win rate, equity,
+  drawdown, or rule streaks. Fill the outcome later (hit target / stop /
+  neither / unknown) to see labelled hypothetical R. Journal has a Taken /
+  Missed segmented filter with dashed missed cards; Insights shows missed
+  counts by reason/setup/hour plus winners-missed vs losers-avoided
+  hypothetical R. Exported to its own CSV (`ledgerline-missed-trades.csv`);
+  included in full backups.
 - **Insights** — equity curve (drag to scrub), drawdown chart, 30-day P&L
   calendar, breakdowns by setup/symbol/weekday/hour/emotion, and a dashed
   "what-if excluding symbol" hindsight overlay.
@@ -38,9 +48,10 @@ device unless you explicitly export a backup.
 ## Tech stack
 
 Kotlin · Jetpack Compose + Material 3 · single Activity · MVVM/UDF
-(StateFlow) · Room (exported schema v1) · DataStore · Hilt · WorkManager ·
+(StateFlow) · Room (exported schema) · DataStore · Hilt · WorkManager ·
 Navigation Compose (type-safe routes) · Gradle Kotlin DSL + version catalog ·
-minSdk 26 / targetSdk 35.
+minSdk 26 / targetSdk 35. Room schema v3 (v2→v3 adds the `missed_trades`
+table; migrations are explicit — no destructive fallback).
 
 ## Building
 
@@ -95,7 +106,10 @@ The full-backup `.zip` contains `manifest.json` (app/db versions),
 `ledgerline.db` (Room database), and `screenshots/*`. Restoring replaces the
 current journal and restarts the app. The trades CSV uses one row per trade
 with volume-weighted average entry/exit columns; importing creates a single
-entry and exit per trade at those averages.
+entry and exit per trade at those averages. Missed trades export to a
+separate CSV with columns `symbol,direction,setup,reason,missedAt,entryPrice,
+stopPrice,targetPrice,outcome,note,hypotheticalR` (hypothetical R blank when
+not computable).
 
 ## Privacy
 
