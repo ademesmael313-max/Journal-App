@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ledgerline.app.domain.missed.MissedTradeCalculator
 import com.ledgerline.app.ui.components.DrawdownChart
 import com.ledgerline.app.ui.components.EquityCurveChart
 import com.ledgerline.app.ui.components.PlaceholderScreenState
@@ -73,13 +74,25 @@ fun InsightsScreen(
                     CircularProgressIndicator()
                 }
             }
-            !state.hasTrades || state.stats == null -> {
+            (!state.hasTrades || state.stats == null) && state.missedInsights == null -> {
                 PlaceholderScreenState(
                     icon = Icons.Outlined.Insights,
                     title = "Analytics unlock with closed trades",
                     subtitle = "Log and close trades to view your equity curve, drawdown, calendar heatmap, and breakdowns.",
                     modifier = Modifier.padding(bottom = 48.dp),
                 )
+            }
+            state.stats == null -> {
+                // Missed trades only — real-trade analytics need closed trades,
+                // but the (isolated, hypothetical) missed section still shows.
+                LazyColumn(
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item {
+                        MissedInsightsCard(state.missedInsights!!)
+                    }
+                }
             }
             else -> {
                 val stats = state.stats!!
@@ -283,6 +296,13 @@ fun InsightsScreen(
                             }
                         }
                     }
+
+                    // Missed trades — hypothetical only, isolated from real stats
+                    state.missedInsights?.let { missed ->
+                        item {
+                            MissedInsightsCard(missed)
+                        }
+                    }
                 }
             }
         }
@@ -314,6 +334,94 @@ private fun StatTile(
                 style = MaterialTheme.typography.titleMedium.tabular(),
                 color = MaterialTheme.colorScheme.onSurface,
             )
+        }
+    }
+}
+
+/**
+ * Missed-trade insights: counts by reason/setup/hour and hypothetical R of
+ * winners missed vs losers avoided, side by side. Always labelled
+ * hypothetical / before costs, and never mixed into real-trade stats.
+ */
+@Composable
+private fun MissedInsightsCard(insights: MissedInsights) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("Missed trades", style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = "${insights.totalMissed} missed setup(s). Hypothetical only — never " +
+                    "counted in real P&L, win rate, equity, drawdown, or rule streaks.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            val totals = insights.totals
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatTile(
+                    label = "Winners missed",
+                    value = if (totals == null || totals.winnersMissedCount == 0) {
+                        "—"
+                    } else {
+                        "${MissedTradeCalculator.formatR(totals.winnersMissedTotalR)} · ${totals.winnersMissedCount}"
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                StatTile(
+                    label = "Losers avoided",
+                    value = if (totals == null || totals.losersAvoidedCount == 0) {
+                        "—"
+                    } else {
+                        "${MissedTradeCalculator.formatR(totals.losersAvoidedTotalR)} · ${totals.losersAvoidedCount}"
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Text(
+                text = "Hypothetical R, before costs.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            MissedBreakdownColumn("By reason", insights.byReason)
+            MissedBreakdownColumn("By setup", insights.bySetup)
+            MissedBreakdownColumn("By hour", insights.byHour)
+        }
+    }
+}
+
+@Composable
+private fun MissedBreakdownColumn(title: String, rows: List<Pair<String, Int>>) {
+    if (rows.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        rows.forEach { (label, count) ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = count.toString(),
+                    style = MaterialTheme.typography.bodyMedium.tabular(),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
         }
     }
 }

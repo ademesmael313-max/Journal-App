@@ -10,11 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +43,8 @@ fun LedgerlineBottomBar(
     currentDestination: TopLevelDestination?,
     onNavigate: (TopLevelDestination) -> Unit,
     onAddTrade: () -> Unit,
+    onAddMissedTrade: () -> Unit,
+    animationsEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -83,25 +81,11 @@ fun LedgerlineBottomBar(
                     modifier = Modifier.weight(1f),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val addDescription = stringResource(R.string.cd_add_trade)
-                    FloatingActionButton(
-                        onClick = onAddTrade,
-                        shape = CircleShape,
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        elevation = FloatingActionButtonDefaults.elevation(
-                            defaultElevation = 2.dp,
-                            pressedElevation = 4.dp,
-                        ),
-                        modifier = Modifier
-                            .size(48.dp)
-                            .semantics { contentDescription = addDescription },
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = null,
-                        )
-                    }
+                    LedgerlineAddButton(
+                        onAddTrade = onAddTrade,
+                        onAddMissedTrade = onAddMissedTrade,
+                        animationsEnabled = animationsEnabled,
+                    )
                 }
 
                 rightDestinations.forEach { destination ->

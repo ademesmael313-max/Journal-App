@@ -6,6 +6,7 @@ import com.ledgerline.app.data.local.DatabaseMigrations
 import com.ledgerline.app.data.local.LedgerlineDatabase
 import com.ledgerline.app.data.local.dao.AccountDao
 import com.ledgerline.app.data.local.dao.DailyReviewDao
+import com.ledgerline.app.data.local.dao.MissedTradeDao
 import com.ledgerline.app.data.local.dao.ScreenshotDao
 import com.ledgerline.app.data.local.dao.SetupDao
 import com.ledgerline.app.data.local.dao.TagDao
@@ -37,4 +38,5 @@ object DatabaseModule {
     @Provides fun provideTagDao(db: LedgerlineDatabase): TagDao = db.tagDao()
     @Provides fun provideScreenshotDao(db: LedgerlineDatabase): ScreenshotDao = db.screenshotDao()
     @Provides fun provideDailyReviewDao(db: LedgerlineDatabase): DailyReviewDao = db.dailyReviewDao()
+    @Provides fun provideMissedTradeDao(db: LedgerlineDatabase): MissedTradeDao = db.missedTradeDao()
 }

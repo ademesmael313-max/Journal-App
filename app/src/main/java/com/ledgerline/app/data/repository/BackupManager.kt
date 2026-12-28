@@ -14,6 +14,7 @@ import com.ledgerline.app.data.local.entity.TradeDirection
 import com.ledgerline.app.data.local.entity.TradeEntity
 import com.ledgerline.app.data.local.entity.TradeExecutionEntity
 import com.ledgerline.app.data.local.entity.TradeStatus
+import com.ledgerline.app.domain.missed.MissedTradeCalculator
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.firstOrNull
@@ -234,6 +235,44 @@ class BackupManager @Inject constructor(
         }.getOrElse { BackupResult(false, "CSV export failed: ${it.message ?: "unknown error"}") }
     }
 
+    /** Separate missed-trades CSV (missed trades live in their own table/file). */
+    suspend fun exportMissedTradesCsv(outputUri: Uri): BackupResult = withContext(Dispatchers.IO) {
+        runCatching {
+            val missedTrades = repository.observeMissedTrades().firstOrNull().orEmpty()
+            val setupsById = repository.observeSetups().firstOrNull().orEmpty()
+                .associateBy { it.id }
+            val rows = mutableListOf(MISSED_CSV_HEADER)
+            missedTrades.forEach { missed ->
+                val hypotheticalR = MissedTradeCalculator.hypotheticalR(
+                    entry = missed.entryPrice,
+                    stop = missed.stopPrice,
+                    target = missed.targetPrice,
+                    outcome = missed.outcome,
+                )
+                rows.add(
+                    listOf(
+                        missed.symbol,
+                        missed.direction.name,
+                        setupsById[missed.setupId]?.name.orEmpty(),
+                        missed.reason.name,
+                        missed.missedAt.toString(),
+                        missed.entryPrice?.toPlainString().orEmpty(),
+                        missed.stopPrice?.toPlainString().orEmpty(),
+                        missed.targetPrice?.toPlainString().orEmpty(),
+                        missed.outcome.name,
+                        missed.note,
+                        hypotheticalR?.toPlainString().orEmpty(),
+                    ),
+                )
+            }
+            val csv = CsvCodec.format(rows)
+            val output = context.contentResolver.openOutputStream(outputUri)
+                ?: return@runCatching BackupResult(false, "Could not open the chosen destination.")
+            output.use { it.write(csv.toByteArray(Charsets.UTF_8)) }
+            BackupResult(true, "Exported ${missedTrades.size} missed trade(s) to CSV.")
+        }.getOrElse { BackupResult(false, "Missed trades CSV export failed: ${it.message ?: "unknown error"}") }
+    }
+
     suspend fun importTradesCsv(inputUri: Uri): BackupResult = withContext(Dispatchers.IO) {
         runCatching {
             val text = context.contentResolver.openInputStream(inputUri)
@@ -381,13 +420,18 @@ class BackupManager @Inject constructor(
             ?.let { runCatching { BigDecimal(it.replace(",", "")) }.getOrNull() }
 
     private companion object {
-        const val DATABASE_VERSION = 2
+        const val DATABASE_VERSION = 3
         val CSV_HEADER = listOf(
             "symbol", "assetClass", "direction", "status", "timeframe",
             "openTime", "closeTime", "plannedEntry", "initialStop", "target",
             "entryQty", "entryPrice", "exitQty", "exitPrice", "fees",
             "contractMultiplier", "conversionRate", "netPnl", "rMultiple",
             "setup", "tags", "notes",
+        )
+        val MISSED_CSV_HEADER = listOf(
+            "symbol", "direction", "setup", "reason", "missedAt",
+            "entryPrice", "stopPrice", "targetPrice", "outcome", "note",
+            "hypotheticalR",
         )
     }
 }

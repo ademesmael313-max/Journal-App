@@ -1,6 +1,12 @@
 package com.ledgerline.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.BoundsTransform
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +34,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -53,18 +62,26 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ledgerline.app.data.local.entity.TradeDirection
+import com.ledgerline.app.domain.missed.MissedTradeCalculator
 import com.ledgerline.app.ui.components.PlaceholderScreenState
 import com.ledgerline.app.ui.components.PnlValueText
+import com.ledgerline.app.ui.components.dashedOutline
 import com.ledgerline.app.ui.theme.LedgerlineThemeExtras
 import com.ledgerline.app.ui.theme.tabular
 import kotlinx.coroutines.launch
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun JournalScreen(
     onOpenTrade: (Long) -> Unit = {},
     onEditTrade: (Long) -> Unit = {},
+    onOpenMissedTrade: (Long) -> Unit = {},
+    onOpenMissedTradeEdit: (Long) -> Unit = {},
+    animationsEnabled: Boolean,
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
     viewModel: JournalViewModel = hiltViewModel(),
     modifier: Modifier = Modifier,
 ) {
@@ -72,6 +89,13 @@ fun JournalScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val dateFormatter = remember { DateTimeFormatter.ofPattern("EEE, MMM d, yyyy") }
+    val zone = remember { java.time.ZoneId.systemDefault() }
+    val missedGroups = remember(state.missedItems) {
+        state.missedItems
+            .groupBy { it.missed.missedAt.atZone(zone).toLocalDate() }
+            .toSortedMap(compareByDescending { it })
+            .map { (date, dayItems) -> date to dayItems }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -96,6 +120,33 @@ fun JournalScreen(
                 ),
             )
 
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                JournalSegment.entries.forEachIndexed { index, segment ->
+                    SegmentedButton(
+                        selected = state.segment == segment,
+                        onClick = { viewModel.onSegmentChange(segment) },
+                        shape = SegmentedButtonDefaults.itemShape(
+                            index = index,
+                            count = JournalSegment.entries.size,
+                        ),
+                        label = {
+                            val count = if (segment == JournalSegment.TAKEN) {
+                                state.takenCount
+                            } else {
+                                state.missedCount
+                            }
+                            Text("${segment.label} · $count")
+                        },
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
             OutlinedTextField(
                 value = state.query,
                 onValueChange = viewModel::onQueryChange,
@@ -117,16 +168,18 @@ fun JournalScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(JournalFilter.entries) { filter ->
-                    FilterChip(
-                        selected = state.selectedFilter == filter,
-                        onClick = { viewModel.onFilterChange(filter) },
-                        label = { Text(filter.label) },
-                    )
+            if (state.segment == JournalSegment.TAKEN) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(JournalFilter.entries) { filter ->
+                        FilterChip(
+                            selected = state.selectedFilter == filter,
+                            onClick = { viewModel.onFilterChange(filter) },
+                            label = { Text(filter.label) },
+                        )
+                    }
                 }
             }
 
@@ -141,7 +194,23 @@ fun JournalScreen(
                         CircularProgressIndicator()
                     }
                 }
-                state.groups.isEmpty() -> {
+                state.segment == JournalSegment.MISSED && state.missedItems.isEmpty() -> {
+                    PlaceholderScreenState(
+                        icon = Icons.Outlined.AutoStories,
+                        title = if (state.query.isBlank()) {
+                            "No missed trades logged yet"
+                        } else {
+                            "No matching missed trades"
+                        },
+                        subtitle = if (state.query.isBlank()) {
+                            "Long-press the + button and choose \"Log missed trade\" to capture a setup you skipped."
+                        } else {
+                            "Try clearing your search."
+                        },
+                        modifier = Modifier.padding(bottom = 48.dp),
+                    )
+                }
+                state.segment == JournalSegment.TAKEN && state.groups.isEmpty() -> {
                     PlaceholderScreenState(
                         icon = Icons.Outlined.AutoStories,
                         title = if (state.query.isBlank() && state.selectedFilter == JournalFilter.ALL) {
@@ -156,6 +225,100 @@ fun JournalScreen(
                         },
                         modifier = Modifier.padding(bottom = 48.dp),
                     )
+                }
+                state.segment == JournalSegment.MISSED -> {
+                    LazyColumn(
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        missedGroups.forEach { (date, dayItems) ->
+                            item(key = "missed-header-$date") {
+                                Text(
+                                    text = date.format(dateFormatter),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 8.dp, bottom = 4.dp),
+                                )
+                            }
+
+                            items(
+                                items = dayItems,
+                                key = { "missed-${it.missed.id}" },
+                            ) { item ->
+                                val dismissState = rememberSwipeToDismissBoxState(
+                                    confirmValueChange = { value ->
+                                        when (value) {
+                                            SwipeToDismissBoxValue.StartToEnd -> {
+                                                onOpenMissedTradeEdit(item.missed.id)
+                                                false
+                                            }
+                                            SwipeToDismissBoxValue.EndToStart -> {
+                                                viewModel.deleteMissedTrade(item.missed)
+                                                scope.launch {
+                                                    val result = snackbarHostState.showSnackbar(
+                                                        message = "Deleted missed ${item.missed.symbol}",
+                                                        actionLabel = "Undo",
+                                                        duration = SnackbarDuration.Short,
+                                                    )
+                                                    if (result == SnackbarResult.ActionPerformed) {
+                                                        viewModel.undoMissedDelete()
+                                                    }
+                                                }
+                                                true
+                                            }
+                                            SwipeToDismissBoxValue.Settled -> false
+                                        }
+                                    },
+                                )
+
+                                SwipeToDismissBox(
+                                    state = dismissState,
+                                    modifier = Modifier.animateItem(),
+                                    backgroundContent = {
+                                        val color by animateColorAsState(
+                                            targetValue = when (dismissState.targetValue) {
+                                                SwipeToDismissBoxValue.StartToEnd -> MaterialTheme.colorScheme.primaryContainer
+                                                SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.errorContainer
+                                                SwipeToDismissBoxValue.Settled -> Color.Transparent
+                                            },
+                                            label = "missedSwipeBg",
+                                        )
+                                        val alignment = when (dismissState.targetValue) {
+                                            SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
+                                            else -> Alignment.CenterEnd
+                                        }
+                                        val icon = when (dismissState.targetValue) {
+                                            SwipeToDismissBoxValue.StartToEnd -> Icons.Rounded.Edit
+                                            else -> Icons.Rounded.Delete
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(color, MaterialTheme.shapes.medium)
+                                                .padding(horizontal = 20.dp),
+                                            contentAlignment = alignment,
+                                        ) {
+                                            Icon(
+                                                imageVector = icon,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurface,
+                                            )
+                                        }
+                                    },
+                                ) {
+                                    MissedJournalCard(
+                                        item = item,
+                                        animationsEnabled = animationsEnabled,
+                                        sharedTransitionScope = sharedTransitionScope,
+                                        animatedVisibilityScope = animatedVisibilityScope,
+                                        onClick = { onOpenMissedTrade(item.missed.id) },
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
                 else -> {
                     LazyColumn(
@@ -336,6 +499,140 @@ private fun TradeJournalCard(
                 Text(
                     text = item.metrics.formatRMultiple(),
                     style = MaterialTheme.typography.labelMedium.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Missed-trade journal card: dashed outline + explicit "MISSED" text badge
+ * (never color alone), shared-element source for the detail screen.
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun MissedJournalCard(
+    item: MissedItem,
+    animationsEnabled: Boolean,
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
+    onClick: () -> Unit,
+) {
+    val missed = item.missed
+    val semantics = LedgerlineThemeExtras.semanticColors
+    val directionColor = if (missed.direction == TradeDirection.LONG) {
+        semantics.profit
+    } else {
+        semantics.loss
+    }
+    val hypotheticalR = MissedTradeCalculator.hypotheticalR(
+        entry = missed.entryPrice,
+        stop = missed.stopPrice,
+        target = missed.targetPrice,
+        outcome = missed.outcome,
+    )
+    val zone = remember { ZoneId.systemDefault() }
+    val timeFormatter = remember { DateTimeFormatter.ofPattern("HH:mm") }
+
+    val sharedModifier = if (animationsEnabled) {
+        with(sharedTransitionScope) {
+            Modifier.sharedElement(
+                state = rememberSharedContentState(key = "missedTrade-${missed.id}"),
+                animatedVisibilityScope = animatedVisibilityScope,
+                boundsTransform = BoundsTransform { _, _ ->
+                    spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    )
+                },
+            )
+        }
+    } else {
+        Modifier
+    }
+
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = sharedModifier
+            .fillMaxWidth()
+            .dashedOutline(MaterialTheme.colorScheme.outline)
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = missed.symbol,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Surface(
+                        shape = MaterialTheme.shapes.extraSmall,
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                    ) {
+                        Text(
+                            text = "MISSED",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                    Surface(
+                        shape = MaterialTheme.shapes.extraSmall,
+                        color = directionColor.copy(alpha = 0.14f),
+                    ) {
+                        Text(
+                            text = missed.direction.name,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = directionColor,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                    Text(
+                        text = missed.missedAt.atZone(zone).format(timeFormatter),
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    text = buildString {
+                        append(missed.reason.label)
+                        if (missed.reason.isDiscipline) append(" · discipline")
+                        item.setupName?.let { append(" · $it") }
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "Outcome: ${missed.outcome.label}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = MissedTradeCalculator.formatR(hypotheticalR),
+                    style = MaterialTheme.typography.titleSmall.tabular(),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "hypothetical R",
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

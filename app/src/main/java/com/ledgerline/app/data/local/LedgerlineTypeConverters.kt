@@ -4,6 +4,8 @@ import androidx.room.TypeConverter
 import com.ledgerline.app.data.local.entity.AssetClass
 import com.ledgerline.app.data.local.entity.DailyMood
 import com.ledgerline.app.data.local.entity.ExecutionType
+import com.ledgerline.app.data.local.entity.MissedOutcome
+import com.ledgerline.app.data.local.entity.MissedReason
 import com.ledgerline.app.data.local.entity.ScreenshotStage
 import com.ledgerline.app.data.local.entity.TagCategory
 import com.ledgerline.app.data.local.entity.TradeDirection
@@ -83,4 +85,16 @@ class LedgerlineTypeConverters {
 
     @TypeConverter
     fun toDailyMood(value: String): DailyMood = DailyMood.valueOf(value)
+
+    @TypeConverter
+    fun fromMissedReason(value: MissedReason): String = value.name
+
+    @TypeConverter
+    fun toMissedReason(value: String): MissedReason = MissedReason.valueOf(value)
+
+    @TypeConverter
+    fun fromMissedOutcome(value: MissedOutcome): String = value.name
+
+    @TypeConverter
+    fun toMissedOutcome(value: String): MissedOutcome = MissedOutcome.valueOf(value)
 }

@@ -125,6 +125,13 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun exportMissedTradesCsv(outputUri: Uri) {
+        runBusy {
+            val result = backupManager.exportMissedTradesCsv(outputUri)
+            _uiState.update { it.copy(message = result.message) }
+        }
+    }
+
     fun importTradesCsv(inputUri: Uri) {
         runBusy {
             val result = backupManager.importTradesCsv(inputUri)

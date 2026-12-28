@@ -43,3 +43,23 @@ enum class DailyMood {
     FRUSTRATED,
     TIRED,
 }
+
+enum class MissedReason(
+    val label: String,
+    /** True when skipping was the disciplined choice (daily limit), not hesitation. */
+    val isDiscipline: Boolean = false,
+) {
+    HESITATION("Hesitation"),
+    FEAR_AFTER_LOSS("Fear after a loss"),
+    AWAY_FROM_SCREEN("Away from screen"),
+    DAILY_LIMIT_REACHED("Daily limit reached", isDiscipline = true),
+    UNSURE_RULES("Unsure about rules"),
+    OTHER("Other"),
+}
+
+enum class MissedOutcome(val label: String) {
+    HIT_TARGET("Hit target"),
+    HIT_STOP("Hit stop"),
+    NEITHER("Neither"),
+    UNKNOWN("Unknown"),
+}

@@ -20,6 +20,8 @@ import androidx.navigation.toRoute
 import com.ledgerline.app.ui.screens.AddTradeScreen
 import com.ledgerline.app.ui.screens.InsightsScreen
 import com.ledgerline.app.ui.screens.JournalScreen
+import com.ledgerline.app.ui.screens.MissedTradeDetailScreen
+import com.ledgerline.app.ui.screens.MissedTradeScreen
 import com.ledgerline.app.ui.screens.PlaybookScreen
 import com.ledgerline.app.ui.screens.SettingsScreen
 import com.ledgerline.app.ui.screens.SetupDetailScreen
@@ -105,6 +107,11 @@ fun LedgerlineNavHost(
             JournalScreen(
                 onOpenTrade = { id -> navController.navigate(Route.TradeDetail(id)) },
                 onEditTrade = { id -> navController.navigate(Route.AddTrade(id)) },
+                onOpenMissedTrade = { id -> navController.navigate(Route.MissedTradeDetail(id)) },
+                onOpenMissedTradeEdit = { id -> navController.navigate(Route.MissedTrade(id)) },
+                animationsEnabled = animationsEnabled,
+                sharedTransitionScope = this@SharedTransitionLayout,
+                animatedVisibilityScope = this@composable,
             )
         }
         composable<Route.Insights> {
@@ -163,6 +170,34 @@ fun LedgerlineNavHost(
                     onBack = { navController.popBackStack() },
                 )
             }
+        composable<Route.MissedTrade>(
+            enterTransition = { pushEnter },
+            exitTransition = { pushExit },
+            popEnterTransition = { pushPopEnter },
+            popExitTransition = { pushPopExit },
+        ) { backStackEntry ->
+            val args = backStackEntry.toRoute<Route.MissedTrade>()
+            MissedTradeScreen(
+                missedTradeId = args.missedTradeId,
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable<Route.MissedTradeDetail>(
+            enterTransition = { pushEnter },
+            exitTransition = { pushExit },
+            popEnterTransition = { pushPopEnter },
+            popExitTransition = { pushPopExit },
+        ) { backStackEntry ->
+            val args = backStackEntry.toRoute<Route.MissedTradeDetail>()
+            MissedTradeDetailScreen(
+                missedTradeId = args.missedTradeId,
+                onBack = { navController.popBackStack() },
+                onEdit = { id -> navController.navigate(Route.MissedTrade(id)) },
+                animationsEnabled = animationsEnabled,
+                sharedTransitionScope = this@SharedTransitionLayout,
+                animatedVisibilityScope = this@composable,
+            )
+        }
             composable<Route.StreakDetail>(
                 enterTransition = { pushEnter },
                 exitTransition = { pushExit },
