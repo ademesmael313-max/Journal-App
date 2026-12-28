@@ -1,5 +1,9 @@
 package com.ledgerline.app.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +30,9 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -34,7 +41,11 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ledgerline.app.R
 import com.ledgerline.app.data.local.entity.ExecutionType
+import com.ledgerline.app.data.local.entity.ScreenshotStage
+import com.ledgerline.app.ui.components.AttachScreenshotDialog
 import com.ledgerline.app.ui.components.PnlValueText
+import com.ledgerline.app.ui.components.displayName
+import com.ledgerline.app.ui.components.ScreenshotGallery
 import com.ledgerline.app.ui.theme.tabular
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -47,6 +58,13 @@ fun TradeDetailScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var pendingUri by remember { mutableStateOf<Uri?>(null) }
+
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) pendingUri = uri
+    }
 
     LaunchedEffect(tradeId) {
         viewModel.observe(tradeId)
@@ -115,7 +133,13 @@ fun TradeDetailScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
-                                text = "${trade.direction.name} · ${trade.assetClass.name} · ${trade.status.name}",
+                                text = buildString {
+                                    append("${trade.direction.name} · ${trade.assetClass.name} · ${trade.status.name}")
+                                    details.setup?.name?.let { append(" · $it") }
+                                    if (trade.checklistTotal > 0) {
+                                        append(" · Checklist ${trade.checklistMet}/${trade.checklistTotal}")
+                                    }
+                                },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -182,6 +206,40 @@ fun TradeDetailScreen(
                         }
                     }
 
+                    if (details.tags.isNotEmpty()) {
+                        DetailSectionCard(title = "Tags") {
+                            details.tags.groupBy { it.category }.forEach { (category, tags) ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = category.displayName(),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = tags.joinToString(", ") { it.name },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    DetailSectionCard(title = "Screenshots (${state.screenshots.size})") {
+                        ScreenshotGallery(
+                            screenshots = state.screenshots,
+                            onAddClick = {
+                                photoPicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                )
+                            },
+                            onDelete = viewModel::deleteScreenshot,
+                        )
+                    }
+
                     if (trade.notes.isNotBlank()) {
                         DetailSectionCard(title = "Notes") {
                             Text(
@@ -194,6 +252,22 @@ fun TradeDetailScreen(
                 }
             }
         }
+    }
+
+    pendingUri?.let { uri ->
+        AttachScreenshotDialog(
+            availableStages = listOf(
+                ScreenshotStage.BEFORE,
+                ScreenshotStage.DURING,
+                ScreenshotStage.AFTER,
+            ),
+            initialStage = ScreenshotStage.AFTER,
+            onConfirm = { stage, caption ->
+                viewModel.addScreenshot(uri, stage, caption)
+                pendingUri = null
+            },
+            onDismiss = { pendingUri = null },
+        )
     }
 }
 

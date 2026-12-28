@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -53,9 +54,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ledgerline.app.R
 import com.ledgerline.app.data.local.entity.AssetClass
 import com.ledgerline.app.data.local.entity.ExecutionType
+import com.ledgerline.app.data.local.entity.TagCategory
 import com.ledgerline.app.data.local.entity.TradeDirection
 import com.ledgerline.app.data.local.entity.TradeStatus
 import com.ledgerline.app.ui.components.PnlValueText
+import com.ledgerline.app.ui.components.TagCategorySection
 import com.ledgerline.app.ui.theme.tabular
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -389,6 +392,93 @@ fun AddTradeScreen(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            HorizontalDivider()
+
+            // ---- Playbook setup + rules checklist ----
+            Text(
+                text = "Setup",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    FilterChip(
+                        selected = state.selectedSetupId == null,
+                        onClick = { viewModel.selectSetup(null) },
+                        label = { Text("No setup") },
+                    )
+                }
+                items(state.setups, key = { it.id }) { setup ->
+                    FilterChip(
+                        selected = state.selectedSetupId == setup.id,
+                        onClick = { viewModel.selectSetup(setup.id) },
+                        label = { Text(setup.name) },
+                    )
+                }
+            }
+
+            val selectedSetup = state.setups.firstOrNull { it.id == state.selectedSetupId }
+            if (selectedSetup != null && selectedSetup.rules.isNotEmpty()) {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = "Rules checklist (${state.checkedRuleIndexes.size}/${selectedSetup.rules.size})",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        selectedSetup.rules.forEachIndexed { index, rule ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(
+                                    checked = index in state.checkedRuleIndexes,
+                                    onCheckedChange = { viewModel.toggleRule(index) },
+                                )
+                                Text(
+                                    text = rule,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
+            } else if (state.setups.isEmpty()) {
+                Text(
+                    text = "No setups yet — create one in the Playbook tab to track its performance.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            HorizontalDivider()
+
+            // ---- Tags (emotion / mistake / market condition) ----
+            Text(
+                text = "Tags",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            TagCategory.entries.forEach { category: TagCategory ->
+                TagCategorySection(
+                    category = category,
+                    tags = state.tagsByCategory[category].orEmpty(),
+                    selectedTagIds = state.selectedTagIds,
+                    onToggleTag = { tag -> viewModel.toggleTag(tag.id) },
+                    onAddTag = { name -> viewModel.addTag(name, category) },
+                )
+            }
+
+            HorizontalDivider()
 
             OutlinedTextField(
                 value = state.notes,

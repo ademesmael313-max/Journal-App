@@ -4,6 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ledgerline.app.data.local.entity.AssetClass
 import com.ledgerline.app.data.local.entity.ExecutionType
+import com.ledgerline.app.data.local.entity.SetupEntity
+import com.ledgerline.app.data.local.entity.TagCategory
+import com.ledgerline.app.data.local.entity.TagEntity
 import com.ledgerline.app.data.local.entity.TradeDirection
 import com.ledgerline.app.data.local.entity.TradeEntity
 import com.ledgerline.app.data.local.entity.TradeExecutionEntity
@@ -57,6 +60,17 @@ data class AddTradeUiState(
     val errorMessage: String? = null,
     val isSaving: Boolean = false,
     val savedSuccessfully: Boolean = false,
+    /** Playbook setups available for assignment, and the current pick (null = none). */
+    val setups: List<SetupEntity> = emptyList(),
+    val selectedSetupId: Long? = null,
+    /** Indexes into the selected setup's rules that the trader confirmed. */
+    val checkedRuleIndexes: Set<Int> = emptySet(),
+    /** Tag library grouped by category, plus currently selected tag ids. */
+    val tagsByCategory: Map<TagCategory, List<TagEntity>> = emptyMap(),
+    val selectedTagIds: Set<Long> = emptySet(),
+    /** Original timestamps of the trade being edited, preserved across saves. */
+    val loadedOpenTime: Instant? = null,
+    val loadedCloseTime: Instant? = null,
 )
 
 @HiltViewModel
@@ -68,6 +82,20 @@ class AddTradeViewModel @Inject constructor(
     val uiState: StateFlow<AddTradeUiState> = _uiState.asStateFlow()
     private var nextLocalId = 3
     private var loadedTradeId: Long? = null
+
+    init {
+        viewModelScope.launch { repository.ensureSeedTags() }
+        viewModelScope.launch {
+            repository.observeSetups().collect { setups ->
+                _uiState.update { it.copy(setups = setups) }
+            }
+        }
+        viewModelScope.launch {
+            repository.observeTags().collect { tags ->
+                _uiState.update { it.copy(tagsByCategory = tags.groupBy { tag -> tag.category }) }
+            }
+        }
+    }
 
     fun loadTradeIfNeeded(tradeId: Long?) {
         if (tradeId == null || loadedTradeId == tradeId) return
@@ -92,6 +120,13 @@ class AddTradeViewModel @Inject constructor(
                 )
             }
             nextLocalId = drafts.size + 1
+            val loadedSetup = trade.setupId?.let { repository.getSetup(it) }
+            val restoredChecked: Set<Int> =
+                if (trade.checklistTotal > 0 && trade.checklistMet >= trade.checklistTotal) {
+                    loadedSetup?.rules?.indices?.toSet().orEmpty()
+                } else {
+                    emptySet()
+                }
             _uiState.update {
                 it.copy(
                     tradeId = trade.id,
@@ -109,6 +144,11 @@ class AddTradeViewModel @Inject constructor(
                     timeframe = trade.timeframe,
                     notes = trade.notes,
                     executions = drafts,
+                    selectedSetupId = trade.setupId,
+                    checkedRuleIndexes = restoredChecked,
+                    selectedTagIds = details.tags.map { tag -> tag.id }.toSet(),
+                    loadedOpenTime = trade.openTime,
+                    loadedCloseTime = trade.closeTime,
                 )
             }
             recomputePreview()
@@ -170,6 +210,48 @@ class AddTradeViewModel @Inject constructor(
 
     fun updateNotes(value: String) {
         _uiState.update { it.copy(notes = value) }
+    }
+
+    fun selectSetup(setupId: Long?) {
+        _uiState.update {
+            it.copy(
+                selectedSetupId = setupId,
+                checkedRuleIndexes = emptySet(),
+            )
+        }
+    }
+
+    fun toggleRule(index: Int) {
+        _uiState.update { state ->
+            val updated = if (index in state.checkedRuleIndexes) {
+                state.checkedRuleIndexes - index
+            } else {
+                state.checkedRuleIndexes + index
+            }
+            state.copy(checkedRuleIndexes = updated)
+        }
+    }
+
+    fun toggleTag(tagId: Long) {
+        _uiState.update { state ->
+            val updated = if (tagId in state.selectedTagIds) {
+                state.selectedTagIds - tagId
+            } else {
+                state.selectedTagIds + tagId
+            }
+            state.copy(selectedTagIds = updated)
+        }
+    }
+
+    fun addTag(name: String, category: TagCategory) {
+        viewModelScope.launch {
+            val newId = repository.createTag(name, category)
+            // Select the freshly created tag straight away; existing rows come
+            // back through observeTags and may already be handled by the user.
+            if (newId > 0) {
+                _uiState.update { it.copy(selectedTagIds = it.selectedTagIds + newId) }
+            }
+        }
     }
 
     fun updateCalcBalance(value: String) {
@@ -237,6 +319,11 @@ class AddTradeViewModel @Inject constructor(
             )
         }
 
+        val selectedSetup = state.setups.firstOrNull { it.id == state.selectedSetupId }
+        val rules = selectedSetup?.rules.orEmpty()
+        val checklistTotal = rules.size
+        val checklistMet = state.checkedRuleIndexes.count { it in rules.indices }
+
         _uiState.update { it.copy(isSaving = true, errorMessage = null) }
         viewModelScope.launch {
             val accountId = state.accountId ?: repository.getOrCreateDefaultAccount().id
@@ -244,6 +331,7 @@ class AddTradeViewModel @Inject constructor(
             val entity = TradeEntity(
                 id = state.tradeId ?: 0L,
                 accountId = accountId,
+                setupId = state.selectedSetupId,
                 symbol = state.symbol.trim().uppercase(),
                 assetClass = state.assetClass,
                 direction = state.direction,
@@ -254,15 +342,21 @@ class AddTradeViewModel @Inject constructor(
                 contractMultiplier = multiplier,
                 conversionRate = conversionRate,
                 fees = fees,
-                openTime = now,
-                closeTime = if (state.status == TradeStatus.CLOSED) now else null,
+                openTime = state.loadedOpenTime ?: now,
+                closeTime = if (state.status == TradeStatus.CLOSED) {
+                    state.loadedCloseTime ?: now
+                } else {
+                    null
+                },
                 timeframe = state.timeframe.trim(),
                 notes = state.notes.trim(),
+                checklistMet = checklistMet,
+                checklistTotal = checklistTotal,
             )
             repository.saveTrade(
                 trade = entity,
                 executions = execEntities,
-                tagIds = emptyList(),
+                tagIds = state.selectedTagIds.toList(),
             )
             _uiState.update { it.copy(isSaving = false, savedSuccessfully = true) }
         }
