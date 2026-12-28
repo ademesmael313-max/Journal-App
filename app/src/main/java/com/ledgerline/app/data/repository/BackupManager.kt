@@ -52,7 +52,7 @@ private data class BackupManifest(
  * Backup format (single .zip picked by the user):
  * - `manifest.json`   app/db versions + creation time
  * - `ledgerline.db`   the Room database file (+ `-wal`/`-shm` if present)
- * - `screenshots/*`   attached chart images from internal storage
+ * - `screenshots/`    attached chart images from internal storage
  *
  * Restoring replaces the live database file, so the app process is restarted
  * to let Room reopen cleanly against the restored data.

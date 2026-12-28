@@ -193,7 +193,7 @@ private fun pnlColor(amount: BigDecimal): ColorProvider = when {
     else -> WidgetPalette.breakeven
 }
 
-androidx.compose.runtime.Composable
+@androidx.compose.runtime.Composable
 private fun LedgerlineWidgetContent(state: WidgetTodayState, isMedium: Boolean) {
     val context = LocalContext.current
     Box(
@@ -225,7 +225,7 @@ private fun LedgerlineWidgetContent(state: WidgetTodayState, isMedium: Boolean) 
     }
 }
 
-androidx.compose.runtime.Composable
+@androidx.compose.runtime.Composable
 private fun AddTradeButton() {
     val context = LocalContext.current
     Box(
@@ -247,7 +247,7 @@ private fun AddTradeButton() {
     }
 }
 
-androidx.compose.runtime.Composable
+@androidx.compose.runtime.Composable
 private fun AccountMissingContent() {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -274,7 +274,7 @@ private fun AccountMissingContent() {
     }
 }
 
-androidx.compose.runtime.Composable
+@androidx.compose.runtime.Composable
 private fun WidgetContent(state: WidgetTodayState.Content, isMedium: Boolean) {
     Text(
         text = "${state.accountName} · ${state.currency}",
@@ -334,7 +334,7 @@ private fun WidgetContent(state: WidgetTodayState.Content, isMedium: Boolean) {
     }
 }
 
-androidx.compose.runtime.Composable
+@androidx.compose.runtime.Composable
 private fun HiddenAmountsHeadline(state: WidgetTodayState.Content) {
     val remainingPercent = state.remainingPercent
     if (remainingPercent != null) {
@@ -369,7 +369,7 @@ private fun HiddenAmountsHeadline(state: WidgetTodayState.Content) {
     }
 }
 
-androidx.compose.runtime.Composable
+@androidx.compose.runtime.Composable
 private fun LimitBar(state: WidgetTodayState.Content) {
     val remainingPercent = state.remainingPercent ?: return
     val fraction = (remainingPercent.toFloat() / 100f).coerceIn(0f, 1f)
@@ -406,7 +406,7 @@ private fun LimitBar(state: WidgetTodayState.Content) {
     )
 }
 
-androidx.compose.runtime.Composable
+@androidx.compose.runtime.Composable
 private fun LimitReachedRow() {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Image(
