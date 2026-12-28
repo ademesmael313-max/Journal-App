@@ -4,6 +4,9 @@
     <!-- Intentionally NO INTERNET permission: Ledgerline is 100% offline-first and private. -->
     <!-- Biometric only (normal permission, no runtime prompt): optional app-lock prompt. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Normal permission (no runtime prompt): reschedule the widget's
+         midnight refresh alarm after reboot. No other new permissions. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-feature
         android:name="android.hardware.fingerprint"
         android:required="false" />
@@ -21,12 +24,50 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Home-screen widget: account picker shown when a widget is placed. -->
+        <activity
+            android:name=".widget.WidgetConfigActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- Glance widget receiver. -->
+        <receiver
+            android:name=".widget.LedgerlineWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/ledgerline_widget_info" />
+        </receiver>
+
+        <!-- Midnight / time-zone / reboot refresh triggers.
+             Exported because BOOT_COMPLETED and TIMEZONE_CHANGED are system
+             broadcasts; the filter only accepts those protected actions
+             plus our own explicit midnight alarm. -->
+        <receiver
+            android:name=".widget.WidgetRefreshReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.ledgerline.app.widget.REFRESH_MIDNIGHT" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

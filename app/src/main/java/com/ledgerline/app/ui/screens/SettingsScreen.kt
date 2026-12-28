@@ -165,6 +165,30 @@ fun SettingsScreen(
                         enabled = state.biometricAvailable && !state.isBusy,
                     )
                 }
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Hide widget amounts",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "Home-screen widget shows only loss-limit percentages, no amounts. On by default when app lock is enabled.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = state.widgetHideAmounts,
+                        onCheckedChange = viewModel::setWidgetHideAmounts,
+                        enabled = !state.isBusy,
+                    )
+                }
             }
 
             // ---- Trading ----

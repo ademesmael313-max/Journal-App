@@ -24,6 +24,9 @@ import com.ledgerline.app.domain.calc.TradeCalcInput
 import com.ledgerline.app.domain.calc.TradeCalculator
 import com.ledgerline.app.domain.calc.TradeMetrics
 import com.ledgerline.app.domain.streak.StreakTradeInput
+import com.ledgerline.app.domain.widget.WidgetAccountInput
+import com.ledgerline.app.domain.widget.WidgetExecutionInput
+import com.ledgerline.app.domain.widget.WidgetTradeInput
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
 import java.math.BigDecimal
@@ -42,6 +45,8 @@ class JournalRepository @Inject constructor(
     private val missedTradeDao: MissedTradeDao,
 ) {
     fun observePrimaryAccount(): Flow<AccountEntity?> = accountDao.observePrimary()
+
+    fun observeAccounts(): Flow<List<AccountEntity>> = accountDao.observeAll()
 
     fun observeAllTrades(): Flow<List<TradeWithDetails>> = tradeDao.observeAllWithDetails()
 
@@ -222,6 +227,34 @@ fun TradeWithDetails.toStreakInput(): StreakTradeInput = StreakTradeInput(
     hasSetup = trade.ruleHasSetup,
     failedRules = trade.failedRulesSnapshot,
 )
+
+/** Widget mapper (next to [toMetrics]): keeps execution timestamps for partial-exit attribution. */
+fun TradeWithDetails.toWidgetInput(): WidgetTradeInput =
+    WidgetTradeInput(
+        direction = trade.direction,
+        status = trade.status,
+        openTime = trade.openTime,
+        executions = executions.map { execution ->
+            WidgetExecutionInput(
+                type = execution.type,
+                price = execution.price,
+                quantity = execution.quantity,
+                fee = execution.fee,
+                executedAt = execution.executedAt,
+            )
+        },
+        contractMultiplier = trade.contractMultiplier,
+        conversionRate = trade.conversionRate,
+        tradeFees = trade.fees,
+    )
+
+fun AccountEntity.toWidgetInput(): WidgetAccountInput =
+    WidgetAccountInput(
+        id = id,
+        name = name,
+        currency = currency,
+        startingBalance = startingBalance,
+    )
 
 fun TradeWithDetails.toMetrics(): TradeMetrics = TradeCalculator.calculate(
     TradeCalcInput(

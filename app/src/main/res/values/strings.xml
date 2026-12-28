@@ -7,4 +7,6 @@
     <string name="nav_add_trade">Log trade</string>
     <string name="cd_add_trade">Log a new trade</string>
     <string name="cd_back">Navigate back</string>
+    <string name="widget_name">Ledgerline today</string>
+    <string name="widget_description">Today\'s P&amp;L, trades today, open trades and remaining daily loss limit for one chosen account. Tap + to log a trade.</string>
 </resources>

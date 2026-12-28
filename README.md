@@ -35,6 +35,14 @@ device unless you explicitly export a backup.
   into a calendar detail with per-day failure reasons and your most-broken
   rule. Rule outcomes are snapshotted onto each trade (schema v2), so editing
   a setup later never rewrites history; pre-feature trades are "not rated".
+- **Home-screen widget** (Glance) — today's realized P&L with a one-tap add
+  button (small), plus remaining daily-loss-limit bar, trades-today and
+  open counts (medium). You pick one account when placing the widget
+  (amounts never mix currencies); widget P&L attributes each exit to its
+  own date, so partial exits count on the day they close. Updates are
+  pushed on trade/account/limit changes, at midnight, and on time-zone
+  changes (no polling). Settings → Security → "Hide widget amounts" shows
+  limit percentages only (on by default when the app lock is enabled).
 - **Screenshots** — attach chart images to trades (BEFORE/DURING/AFTER) and
   setups (EXAMPLE) via the system photo picker; stored privately on-device.
 - **Backup & restore** — full `.zip` backup (database + screenshots) and
