@@ -19,6 +19,12 @@ device unless you explicitly export a backup.
   library (emotion, mistake, market condition) auto-seeded with starter tags.
 - **Today** — today's P&L, open trades, a daily **loss-limit meter**, and a
   daily review (mood, discipline score, lesson, pre-market checklist).
+- **Rule Streaks** — rewards discipline, not profit: a day is "clean" when
+  every trade followed its setup's rules, the loss limit was respected, and
+  the daily review was saved. Streak card on Today expands (shared element)
+  into a calendar detail with per-day failure reasons and your most-broken
+  rule. Rule outcomes are snapshotted onto each trade (schema v2), so editing
+  a setup later never rewrites history; pre-feature trades are "not rated".
 - **Screenshots** — attach chart images to trades (BEFORE/DURING/AFTER) and
   setups (EXAMPLE) via the system photo picker; stored privately on-device.
 - **Backup & restore** — full `.zip` backup (database + screenshots) and

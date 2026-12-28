@@ -29,7 +29,7 @@ import com.ledgerline.app.data.local.entity.TradeTagCrossRef
         ScreenshotEntity::class,
         DailyReviewEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(LedgerlineTypeConverters::class)

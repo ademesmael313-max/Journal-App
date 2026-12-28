@@ -66,4 +66,17 @@ data class TradeEntity(
     val checklistTotal: Int = 0,
     @ColumnInfo(name = "voice_note_path")
     val voiceNotePath: String? = null,
+    // ---- Rule Streaks snapshot (schema v2) ----
+    // Written every time the trade is saved from trade entry, so later setup
+    // edits never rewrite history. Legacy rows keep the defaults: not rated.
+    @ColumnInfo(name = "is_rule_rated")
+    val isRuleRated: Boolean = false,
+    @ColumnInfo(name = "rule_has_setup")
+    val ruleHasSetup: Boolean = false,
+    @ColumnInfo(name = "rule_snapshot_total")
+    val ruleSnapshotTotal: Int = 0,
+    @ColumnInfo(name = "rule_snapshot_met")
+    val ruleSnapshotMet: Int = 0,
+    @ColumnInfo(name = "failed_rules_snapshot")
+    val failedRulesSnapshot: List<String> = emptyList(),
 )

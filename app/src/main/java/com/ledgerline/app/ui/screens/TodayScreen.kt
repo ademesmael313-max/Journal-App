@@ -1,5 +1,11 @@
 package com.ledgerline.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.BoundsTransform
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,6 +52,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ledgerline.app.data.local.entity.DailyMood
 import com.ledgerline.app.ui.components.PnlValueText
+import com.ledgerline.app.ui.components.RULE_STREAK_SHARED_ELEMENT_KEY
+import com.ledgerline.app.ui.components.RuleStreakCard
 import com.ledgerline.app.ui.theme.LedgerlineThemeExtras
 import com.ledgerline.app.ui.theme.tabular
 import java.math.BigDecimal
@@ -53,15 +61,32 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun TodayScreen(
     onOpenTrade: (Long) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenStreak: () -> Unit,
+    animationsEnabled: Boolean,
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
     viewModel: TodayViewModel = hiltViewModel(),
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    val sharedStreakModifier = with(sharedTransitionScope) {
+        Modifier.sharedElement(
+            state = rememberSharedContentState(key = RULE_STREAK_SHARED_ELEMENT_KEY),
+            animatedVisibilityScope = animatedVisibilityScope,
+            boundsTransform = BoundsTransform { _, _ ->
+                spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                )
+            },
+        )
+    }
     var newChecklistText by remember { mutableStateOf("") }
     val todayLabel = remember {
         LocalDate.now().format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault()))
@@ -206,6 +231,20 @@ fun TodayScreen(
                             }
                         }
                     }
+                }
+
+                // ---- Rule streak ----
+                item {
+                    RuleStreakCard(
+                        currentStreak = state.currentStreak,
+                        bestStreak = state.bestStreak,
+                        todayStatus = state.todayStreakStatus,
+                        animationsEnabled = animationsEnabled,
+                        pendingMilestone = state.pendingMilestone,
+                        onMilestoneCelebrated = viewModel::acknowledgeMilestone,
+                        onClick = onOpenStreak,
+                        modifier = sharedStreakModifier,
+                    )
                 }
 
                 // ---- Open trades ----

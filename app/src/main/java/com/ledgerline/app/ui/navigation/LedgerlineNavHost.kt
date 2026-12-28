@@ -1,7 +1,9 @@
 package com.ledgerline.app.ui.navigation
 
 import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -21,6 +23,7 @@ import com.ledgerline.app.ui.screens.JournalScreen
 import com.ledgerline.app.ui.screens.PlaybookScreen
 import com.ledgerline.app.ui.screens.SettingsScreen
 import com.ledgerline.app.ui.screens.SetupDetailScreen
+import com.ledgerline.app.ui.screens.StreakDetailScreen
 import com.ledgerline.app.ui.screens.TodayScreen
 import com.ledgerline.app.ui.screens.TradeDetailScreen
 
@@ -34,6 +37,7 @@ private const val POP_DURATION_MS = 200
  * Predictive back follows the incoming screen on gesture-capable devices
  * (manifest: android:enableOnBackInvokedCallback="true").
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun LedgerlineNavHost(
     navController: NavHostController,
@@ -75,9 +79,10 @@ fun LedgerlineNavHost(
         ExitTransition.None
     }
 
-    NavHost(
-        navController = navController,
-        startDestination = Route.Today,
+    SharedTransitionLayout {
+        NavHost(
+            navController = navController,
+            startDestination = Route.Today,
         modifier = modifier,
         enterTransition = { tabEnter },
         exitTransition = { tabExit },
@@ -86,12 +91,16 @@ fun LedgerlineNavHost(
         predictivePopEnterTransition = { pushPopEnter },
         predictivePopExitTransition = { pushPopExit },
     ) {
-        composable<Route.Today> {
-            TodayScreen(
-                onOpenTrade = { id -> navController.navigate(Route.TradeDetail(id)) },
-                onOpenSettings = { navController.navigate(Route.Settings) },
-            )
-        }
+            composable<Route.Today> {
+                TodayScreen(
+                    onOpenTrade = { id -> navController.navigate(Route.TradeDetail(id)) },
+                    onOpenSettings = { navController.navigate(Route.Settings) },
+                    onOpenStreak = { navController.navigate(Route.StreakDetail) },
+                    animationsEnabled = animationsEnabled,
+                    sharedTransitionScope = this@SharedTransitionLayout,
+                    animatedVisibilityScope = this@composable,
+                )
+            }
         composable<Route.Journal> {
             JournalScreen(
                 onOpenTrade = { id -> navController.navigate(Route.TradeDetail(id)) },
@@ -144,15 +153,30 @@ fun LedgerlineNavHost(
                 onOpenTrade = { id -> navController.navigate(Route.TradeDetail(id)) },
             )
         }
-        composable<Route.Settings>(
-            enterTransition = { pushEnter },
-            exitTransition = { pushExit },
-            popEnterTransition = { pushPopEnter },
-            popExitTransition = { pushPopExit },
-        ) {
-            SettingsScreen(
-                onBack = { navController.popBackStack() },
-            )
+            composable<Route.Settings>(
+                enterTransition = { pushEnter },
+                exitTransition = { pushExit },
+                popEnterTransition = { pushPopEnter },
+                popExitTransition = { pushPopExit },
+            ) {
+                SettingsScreen(
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable<Route.StreakDetail>(
+                enterTransition = { pushEnter },
+                exitTransition = { pushExit },
+                popEnterTransition = { pushPopEnter },
+                popExitTransition = { pushPopExit },
+            ) {
+                StreakDetailScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenTrade = { id -> navController.navigate(Route.TradeDetail(id)) },
+                    animationsEnabled = animationsEnabled,
+                    sharedTransitionScope = this@SharedTransitionLayout,
+                    animatedVisibilityScope = this@composable,
+                )
+            }
         }
     }
 }

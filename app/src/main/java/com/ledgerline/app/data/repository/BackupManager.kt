@@ -381,7 +381,7 @@ class BackupManager @Inject constructor(
             ?.let { runCatching { BigDecimal(it.replace(",", "")) }.getOrNull() }
 
     private companion object {
-        const val DATABASE_VERSION = 1
+        const val DATABASE_VERSION = 2
         val CSV_HEADER = listOf(
             "symbol", "assetClass", "direction", "status", "timeframe",
             "openTime", "closeTime", "plannedEntry", "initialStop", "target",

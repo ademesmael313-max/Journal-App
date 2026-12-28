@@ -15,11 +15,13 @@ import com.ledgerline.app.data.local.entity.TagCategory
 import com.ledgerline.app.data.local.entity.TagEntity
 import com.ledgerline.app.data.local.entity.TradeEntity
 import com.ledgerline.app.data.local.entity.TradeExecutionEntity
+import com.ledgerline.app.data.local.entity.TradeStatus
 import com.ledgerline.app.data.local.entity.TradeTagCrossRef
 import com.ledgerline.app.domain.calc.ExecutionInput
 import com.ledgerline.app.domain.calc.TradeCalcInput
 import com.ledgerline.app.domain.calc.TradeCalculator
 import com.ledgerline.app.domain.calc.TradeMetrics
+import com.ledgerline.app.domain.streak.StreakTradeInput
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
 import java.math.BigDecimal
@@ -185,6 +187,23 @@ object DefaultTagSeeds {
         "Trending", "Ranging", "Breakout", "Reversal", "News-driven", "Low volume",
     )
 }
+
+/**
+ * Flattens a trade into the pure input the Rule Streaks calculator needs.
+ * Rule fields come from the snapshot columns saved with the trade — never
+ * from the (possibly since-edited) setup — so history is stable.
+ */
+fun TradeWithDetails.toStreakInput(): StreakTradeInput = StreakTradeInput(
+    tradeId = trade.id,
+    symbol = trade.symbol,
+    openTime = trade.openTime,
+    closeTime = trade.closeTime,
+    netPnl = toMetrics().netPnl,
+    isClosed = trade.status == TradeStatus.CLOSED,
+    ruleRated = trade.isRuleRated,
+    hasSetup = trade.ruleHasSetup,
+    failedRules = trade.failedRulesSnapshot,
+)
 
 fun TradeWithDetails.toMetrics(): TradeMetrics = TradeCalculator.calculate(
     TradeCalcInput(

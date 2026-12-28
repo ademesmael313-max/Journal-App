@@ -63,10 +63,32 @@ class SettingsRepository @Inject constructor(
         dataStore.edit { prefs -> prefs[KEY_DYNAMIC_COLOR_ENABLED] = enabled }
     }
 
+    /** Rule Streak milestones already celebrated, so each shows only once. */
+    val seenStreakMilestones: Flow<Set<Int>> = dataStore.data.map { prefs ->
+        prefs[KEY_SEEN_STREAK_MILESTONES]
+            ?.split(",")
+            ?.mapNotNull { it.trim().toIntOrNull() }
+            ?.toSet()
+            ?: emptySet()
+    }
+
+    suspend fun addSeenStreakMilestone(milestone: Int) {
+        dataStore.edit { prefs ->
+            val current = prefs[KEY_SEEN_STREAK_MILESTONES]
+                ?.split(",")
+                ?.mapNotNull { it.trim().toIntOrNull() }
+                ?.toMutableSet()
+                ?: mutableSetOf()
+            current.add(milestone)
+            prefs[KEY_SEEN_STREAK_MILESTONES] = current.joinToString(",")
+        }
+    }
+
     private companion object {
         val KEY_APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
         val KEY_DAILY_LOSS_LIMIT_PERCENT = stringPreferencesKey("daily_loss_limit_percent")
         val KEY_DYNAMIC_COLOR_ENABLED = booleanPreferencesKey("dynamic_color_enabled")
+        val KEY_SEEN_STREAK_MILESTONES = stringPreferencesKey("seen_streak_milestones")
         val DEFAULT_DAILY_LOSS_LIMIT_PERCENT = BigDecimal("2")
     }
 }
