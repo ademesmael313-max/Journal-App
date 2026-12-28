@@ -79,4 +79,11 @@ data class TradeEntity(
     val ruleSnapshotMet: Int = 0,
     @ColumnInfo(name = "failed_rules_snapshot")
     val failedRulesSnapshot: List<String> = emptyList(),
+    // ---- Trade Replay (schema v4) ----
+    /** Editable "next time" line written from the replay Lesson card. */
+    @ColumnInfo(name = "next_time_line")
+    val nextTimeLine: String = "",
+    /** When the trade was replayed and confirmed reviewed; null = unreviewed. */
+    @ColumnInfo(name = "reviewed_at")
+    val reviewedAt: Instant? = null,
 )

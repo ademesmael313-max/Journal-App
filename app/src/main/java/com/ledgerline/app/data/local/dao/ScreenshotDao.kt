@@ -10,6 +10,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ScreenshotDao {
+    @Query("SELECT * FROM screenshots ORDER BY created_at ASC")
+    fun observeAll(): Flow<List<ScreenshotEntity>>
+
     @Query("SELECT * FROM screenshots WHERE trade_id = :tradeId ORDER BY created_at ASC")
     fun observeForTrade(tradeId: Long): Flow<List<ScreenshotEntity>>
 

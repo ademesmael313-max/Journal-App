@@ -60,6 +60,8 @@ data class JournalUiState(
     val missedItems: List<MissedItem> = emptyList(),
     val takenCount: Int = 0,
     val missedCount: Int = 0,
+    /** Closed, unreviewed trades from the trailing week (Trade Replay queue). */
+    val unreviewedWeekCount: Int = 0,
     val isLoading: Boolean = true,
 )
 
@@ -159,6 +161,22 @@ class JournalViewModel @Inject constructor(
                 JournalDayGroup(date = date, dayNetPnl = dayPnl, items = dayItems)
             }
 
+        val unreviewedWeekCount = run {
+            val now = java.time.Instant.now()
+            val weekStart = now.minus(java.time.Duration.ofDays(7))
+            trades.count { details ->
+                val trade = details.trade
+                if (trade.status != TradeStatus.CLOSED || trade.reviewedAt != null) {
+                    false
+                } else {
+                    val closeStamp = trade.closeTime
+                        ?: details.executions.maxOfOrNull { it.executedAt }
+                        ?: trade.openTime
+                    closeStamp != null && !closeStamp.isBefore(weekStart) && !closeStamp.isAfter(now)
+                }
+            }
+        }
+
         JournalUiState(
             query = query,
             selectedFilter = filter,
@@ -167,6 +185,7 @@ class JournalViewModel @Inject constructor(
             missedItems = missedHolder.items,
             takenCount = trades.size,
             missedCount = missedHolder.totalCount,
+            unreviewedWeekCount = unreviewedWeekCount,
             isLoading = false,
         )
     }.stateIn(

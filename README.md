@@ -35,6 +35,14 @@ device unless you explicitly export a backup.
   into a calendar detail with per-day failure reasons and your most-broken
   rule. Rule outcomes are snapshotted onto each trade (schema v2), so editing
   a setup later never rewrites history; pre-feature trades are "not rated".
+- **Trade Replay** — open any closed trade (Trade detail → "Replay trade")
+  or hit "Replay unreviewed this week" in the Journal. The trade becomes a
+  Plan → Entry → Exit → Lesson card story (swipe/tap, segmented progress,
+  pinch-to-zoom screenshots, voice notes that only play on tap) with the
+  setup checklist snapshot, plan-vs-actual differences, fills, P&L/R,
+  holding time, mistake tags, notes, an editable "next time" line, and
+  "Mark as reviewed" (schema v4). Any single card can be exported as an
+  image via the share sheet with money amounts and account name hidden.
 - **Home-screen widget** (Glance) — today's realized P&L with a one-tap add
   button (small), plus remaining daily-loss-limit bar, trades-today and
   open counts (medium). You pick one account when placing the widget
@@ -58,7 +66,7 @@ device unless you explicitly export a backup.
 Kotlin · Jetpack Compose + Material 3 · single Activity · MVVM/UDF
 (StateFlow) · Room (exported schema) · DataStore · Hilt · WorkManager ·
 Navigation Compose (type-safe routes) · Gradle Kotlin DSL + version catalog ·
-minSdk 26 / targetSdk 35. Room schema v3 (v2→v3 adds the `missed_trades`
+minSdk 26 / targetSdk 35. Room schema v4 (v3→v4 adds replay `next_time_line`/`reviewed_at`; v2→v3 added the `missed_trades`
 table; migrations are explicit — no destructive fallback).
 
 ## Building

@@ -81,5 +81,24 @@ object DatabaseMigrations {
         }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+    /**
+     * v3 -> v4 (Trade Replay): "next time" line + reviewed date on trades.
+     *
+     * Existing rows default to an empty next-time line and `reviewed_at`
+     * NULL (= unreviewed), so history is untouched and the weekly replay
+     * queue simply picks up every closed trade until reviewed. Instant is
+     * INTEGER (epoch millis) via the existing converter.
+     */
+    val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "ALTER TABLE trades ADD COLUMN `next_time_line` TEXT NOT NULL DEFAULT ''",
+            )
+            db.execSQL(
+                "ALTER TABLE trades ADD COLUMN `reviewed_at` INTEGER",
+            )
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
 }

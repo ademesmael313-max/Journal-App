@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,6 +40,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -79,6 +81,7 @@ fun JournalScreen(
     onEditTrade: (Long) -> Unit = {},
     onOpenMissedTrade: (Long) -> Unit = {},
     onOpenMissedTradeEdit: (Long) -> Unit = {},
+    onOpenReplayWeek: () -> Unit = {},
     animationsEnabled: Boolean,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
@@ -146,6 +149,26 @@ fun JournalScreen(
             }
 
             Spacer(modifier = Modifier.height(4.dp))
+
+            if (state.segment == JournalSegment.TAKEN && state.unreviewedWeekCount > 0) {
+                OutlinedButton(
+                    onClick = onOpenReplayWeek,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.History,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = "Replay unreviewed this week (${state.unreviewedWeekCount})",
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
 
             OutlinedTextField(
                 value = state.query,

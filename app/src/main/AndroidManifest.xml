@@ -7,6 +7,10 @@
     <!-- Normal permission (no runtime prompt): reschedule the widget's
          midnight refresh alarm after reboot. No other new permissions. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Dangerous permission, requested at runtime and only when the user
+         taps "Record voice note" in Trade Replay. Recording never starts
+         without that tap + an explicit grant. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature
         android:name="android.hardware.fingerprint"
         android:required="false" />
@@ -31,6 +35,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Shares exported replay-card images (cache files only). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <!-- Home-screen widget: account picker shown when a widget is placed. -->
         <activity
