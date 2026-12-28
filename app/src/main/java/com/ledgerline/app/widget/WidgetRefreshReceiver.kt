@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.glance.appwidget.updateAll
+import com.ledgerline.app.session.SessionAlerts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -29,6 +30,14 @@ class WidgetRefreshReceiver : BroadcastReceiver() {
             } catch (_: Exception) {
                 // A missed widget refresh is never worth crashing over;
                 // the next trade/account change or midnight alarm retries.
+            }
+            try {
+                // Reboot / time-zone / clock changes invalidate session
+                // alert times, so re-arm them on the same triggers.
+                SessionAlerts.schedule(context.applicationContext)
+            } catch (_: Exception) {
+                // A missed alert re-arm is never worth crashing over; the
+                // next app start or settings change re-arms again.
             } finally {
                 pendingResult.finish()
             }

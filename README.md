@@ -30,6 +30,18 @@ device unless you explicitly export a backup.
   $ / R / % of day-start balance toggle, hide-amounts eye, checklist/news
   day markers, weekly totals, and a day sheet with intraday cumulative P&L,
   the daily note, and tap-through to each trade.
+- **Session tracker** (Today strip → Session tracker) — which market
+  sessions are open now and what opens/closes next: a 24-hour dial in
+  device time (overlaps highlighted), four session cards with city-local
+  times and progress, a draggable timeline preview, and per-session
+  performance. Sessions are editable (defaults: Sydney 07:00–16:00,
+  Tokyo 09:00–18:00, London 08:00–17:00, New York 08:00–17:00, each in
+  its own time zone so daylight saving is automatic); the forex week
+  runs Sunday 17:00 to Friday 17:00 New York time, weekends and holidays
+  have no sessions. Trades are tagged by entry time — overlapping trades
+  count in every session they were entered in. Optional pre-open/pre-close
+  alerts with quiet hours (alarms re-arm on reboot and time-zone change;
+  exact-alarm permission is explained before it's requested in Settings).
 - **Playbook** — define setups with rules checklists and track each setup's
   real win rate / avg R / net P&L; attach example chart screenshots; a tag
   library (emotion, mistake, market condition) auto-seeded with starter tags.
