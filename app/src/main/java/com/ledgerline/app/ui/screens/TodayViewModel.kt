@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
@@ -285,7 +286,11 @@ class TodayViewModel @Inject constructor(
             },
         )
         viewModelScope.launch {
-            repository.saveDailyReview(entity)
+            // Preserve fields this screen does not edit (the P&L calendar's
+            // high-impact-news flag) instead of resetting them to defaults.
+            val preservedNewsFlag = repository.observeDailyReview(today)
+                .firstOrNull()?.highImpactNews ?: false
+            repository.saveDailyReview(entity.copy(highImpactNews = preservedNewsFlag))
         }
     }
 }
