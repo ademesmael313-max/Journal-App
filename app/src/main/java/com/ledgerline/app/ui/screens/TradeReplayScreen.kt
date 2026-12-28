@@ -81,7 +81,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -717,16 +718,8 @@ private fun ZoomableScreenshot(path: String, sharedModifier: Modifier) {
 @Composable
 private fun ShareCardSheet(card: ReplayCard, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val captureLayer = remember { GraphicsLayer() }
-    var captureArmed by remember { mutableStateOf(false) }
-    var capturedBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(capturedBitmap) {
-        val bmp = capturedBitmap
-        if (bmp != null) {
-            shareCardImage(context, bmp, card)
-            onDismiss()
-        }
-    }
+    val scope = rememberCoroutineScope()
+    val graphicsLayer = rememberGraphicsLayer()
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -765,9 +758,9 @@ private fun ShareCardSheet(card: ReplayCard, onDismiss: () -> Unit) {
             }
 
             Box(
-                modifier = Modifier.captureWhenArmed(captureLayer, captureArmed) { bmp ->
-                    capturedBitmap = bmp
-                    captureArmed = false
+                modifier = Modifier.drawWithContent {
+                    graphicsLayer.record { this@drawWithContent.drawContent() }
+                    drawLayer(graphicsLayer)
                 },
             ) {
                 ReplayExportCard(card)
@@ -780,7 +773,15 @@ private fun ShareCardSheet(card: ReplayCard, onDismiss: () -> Unit) {
             )
 
             Button(
-                onClick = { captureArmed = true },
+                onClick = {
+                    scope.launch {
+                        runCatching {
+                            val bmp = graphicsLayer.toImageBitmap().asAndroidBitmap()
+                            shareCardImage(context, bmp, card)
+                        }
+                        onDismiss()
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -858,20 +859,6 @@ private fun ReplayExportCard(card: ReplayCard) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-    }
-}
-
-private fun Modifier.captureWhenArmed(
-    layer: GraphicsLayer,
-    armed: Boolean,
-    onCaptured: (Bitmap) -> Unit,
-): Modifier = drawWithContent {
-    drawContent()
-    if (armed && size.width > 0 && size.height > 0) {
-        layer.record(androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt())) {
-            drawContent()
-        }
-        onCaptured(layer.toBitmap().asAndroidBitmap())
     }
 }
 
