@@ -17,6 +17,7 @@ import com.ledgerline.app.ui.screens.AddTradeScreen
 import com.ledgerline.app.ui.screens.InsightsScreen
 import com.ledgerline.app.ui.screens.JournalScreen
 import com.ledgerline.app.ui.screens.PlaybookScreen
+import com.ledgerline.app.ui.screens.SetupDetailScreen
 import com.ledgerline.app.ui.screens.TodayScreen
 import com.ledgerline.app.ui.screens.TradeDetailScreen
 
@@ -51,7 +52,9 @@ fun LedgerlineNavHost(
         popExitTransition = { tabExit },
     ) {
         composable<Route.Today> {
-            TodayScreen()
+            TodayScreen(
+                onOpenTrade = { id -> navController.navigate(Route.TradeDetail(id)) },
+            )
         }
         composable<Route.Journal> {
             JournalScreen(
@@ -63,7 +66,9 @@ fun LedgerlineNavHost(
             InsightsScreen()
         }
         composable<Route.Playbook> {
-            PlaybookScreen()
+            PlaybookScreen(
+                onOpenSetup = { id -> navController.navigate(Route.SetupDetail(id)) },
+            )
         }
         composable<Route.AddTrade> { backStackEntry ->
             val args = backStackEntry.toRoute<Route.AddTrade>()
@@ -78,6 +83,14 @@ fun LedgerlineNavHost(
                 tradeId = args.tradeId,
                 onBack = { navController.popBackStack() },
                 onEdit = { id -> navController.navigate(Route.AddTrade(id)) },
+            )
+        }
+        composable<Route.SetupDetail> { backStackEntry ->
+            val args = backStackEntry.toRoute<Route.SetupDetail>()
+            SetupDetailScreen(
+                setupId = args.setupId,
+                onBack = { navController.popBackStack() },
+                onOpenTrade = { id -> navController.navigate(Route.TradeDetail(id)) },
             )
         }
     }

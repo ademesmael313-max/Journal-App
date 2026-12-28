@@ -1,12 +1,17 @@
 package com.ledgerline.app.data.repository
 
 import com.ledgerline.app.data.local.dao.AccountDao
+import com.ledgerline.app.data.local.dao.DailyReviewDao
+import com.ledgerline.app.data.local.dao.ScreenshotDao
 import com.ledgerline.app.data.local.dao.SetupDao
 import com.ledgerline.app.data.local.dao.TagDao
 import com.ledgerline.app.data.local.dao.TradeDao
 import com.ledgerline.app.data.local.dao.TradeWithDetails
 import com.ledgerline.app.data.local.entity.AccountEntity
+import com.ledgerline.app.data.local.entity.DailyReviewEntity
+import com.ledgerline.app.data.local.entity.ScreenshotEntity
 import com.ledgerline.app.data.local.entity.SetupEntity
+import com.ledgerline.app.data.local.entity.TagCategory
 import com.ledgerline.app.data.local.entity.TagEntity
 import com.ledgerline.app.data.local.entity.TradeEntity
 import com.ledgerline.app.data.local.entity.TradeExecutionEntity
@@ -18,6 +23,7 @@ import com.ledgerline.app.domain.calc.TradeMetrics
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
 import java.math.BigDecimal
+import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -27,6 +33,8 @@ class JournalRepository @Inject constructor(
     private val tradeDao: TradeDao,
     private val setupDao: SetupDao,
     private val tagDao: TagDao,
+    private val screenshotDao: ScreenshotDao,
+    private val dailyReviewDao: DailyReviewDao,
 ) {
     fun observePrimaryAccount(): Flow<AccountEntity?> = accountDao.observePrimary()
 
@@ -90,6 +98,92 @@ class JournalRepository @Inject constructor(
             tradeDao.insertTradeTags(snapshot.tags.map { TradeTagCrossRef(trade_id = tradeId, tag_id = it.id) })
         }
     }
+
+    // ---------- Playbook: setups ----------
+
+    suspend fun getSetup(id: Long): SetupEntity? = setupDao.getById(id)
+
+    suspend fun saveSetup(setup: SetupEntity): Long =
+        if (setup.id == 0L) {
+            setupDao.insert(setup)
+        } else {
+            setupDao.update(setup)
+            setup.id
+        }
+
+    suspend fun deleteSetup(setup: SetupEntity) {
+        // Trades referencing this setup keep existing with setup_id = NULL
+        // (FK ON DELETE SET_NULL); screenshots cascade-delete with the setup.
+        setupDao.delete(setup)
+    }
+
+    // ---------- Tags ----------
+
+    /**
+     * Creates a tag (trimmed). Returns the new/existing row id, or -1 if the
+     * (name, category) pair already existed and was ignored by the unique index.
+     */
+    suspend fun createTag(name: String, category: TagCategory): Long {
+        val cleaned = name.trim()
+        if (cleaned.isEmpty()) return -1L
+        return tagDao.insert(TagEntity(name = cleaned, category = category))
+    }
+
+    suspend fun deleteTag(tag: TagEntity) {
+        // Attached trades lose the tag via FK CASCADE on trade_tags.
+        tagDao.delete(tag)
+    }
+
+    /**
+     * Seeds a starter tag library the first time the playbook or trade entry
+     * screen is opened. Idempotent: the unique (name, category) index makes
+     * repeat calls harmless.
+     */
+    suspend fun ensureSeedTags() {
+        DefaultTagSeeds.emotions.forEach { tagDao.insert(TagEntity(name = it, category = TagCategory.EMOTION)) }
+        DefaultTagSeeds.mistakes.forEach { tagDao.insert(TagEntity(name = it, category = TagCategory.MISTAKE)) }
+        DefaultTagSeeds.marketConditions.forEach {
+            tagDao.insert(TagEntity(name = it, category = TagCategory.MARKET_CONDITION))
+        }
+    }
+
+    // ---------- Screenshots ----------
+
+    fun observeScreenshotsForTrade(tradeId: Long): Flow<List<ScreenshotEntity>> =
+        screenshotDao.observeForTrade(tradeId)
+
+    fun observeScreenshotsForSetup(setupId: Long): Flow<List<ScreenshotEntity>> =
+        screenshotDao.observeForSetup(setupId)
+
+    suspend fun addScreenshot(screenshot: ScreenshotEntity): Long = screenshotDao.insert(screenshot)
+
+    suspend fun deleteScreenshot(screenshot: ScreenshotEntity) {
+        screenshotDao.delete(screenshot)
+    }
+
+    // ---------- Daily review ----------
+
+    fun observeDailyReview(date: LocalDate): Flow<DailyReviewEntity?> = dailyReviewDao.observeByDate(date)
+
+    fun observeAllDailyReviews(): Flow<List<DailyReviewEntity>> = dailyReviewDao.observeAll()
+
+    suspend fun saveDailyReview(review: DailyReviewEntity) {
+        dailyReviewDao.upsert(review)
+    }
+}
+
+/** Starter tags inserted once so emotion/mistake/market tagging works out of the box. */
+object DefaultTagSeeds {
+    val emotions = listOf(
+        "Calm", "Focused", "Confident", "Patient", "Anxious", "Fearful", "Greedy", "Impulsive",
+    )
+    val mistakes = listOf(
+        "FOMO", "Chased entry", "No stop loss", "Sized too big", "Revenge trading",
+        "Overtrading", "Early exit", "Moved stop",
+    )
+    val marketConditions = listOf(
+        "Trending", "Ranging", "Breakout", "Reversal", "News-driven", "Low volume",
+    )
 }
 
 fun TradeWithDetails.toMetrics(): TradeMetrics = TradeCalculator.calculate(
