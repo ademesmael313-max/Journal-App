@@ -18,6 +18,7 @@ import com.ledgerline.app.ui.screens.InsightsScreen
 import com.ledgerline.app.ui.screens.JournalScreen
 import com.ledgerline.app.ui.screens.PlaybookScreen
 import com.ledgerline.app.ui.screens.TodayScreen
+import com.ledgerline.app.ui.screens.TradeDetailScreen
 
 private const val FADE_THROUGH_DURATION_MS = 210
 
@@ -53,7 +54,10 @@ fun LedgerlineNavHost(
             TodayScreen()
         }
         composable<Route.Journal> {
-            JournalScreen()
+            JournalScreen(
+                onOpenTrade = { id -> navController.navigate(Route.TradeDetail(id)) },
+                onEditTrade = { id -> navController.navigate(Route.AddTrade(id)) },
+            )
         }
         composable<Route.Insights> {
             InsightsScreen()
@@ -66,6 +70,14 @@ fun LedgerlineNavHost(
             AddTradeScreen(
                 tradeId = args.tradeId,
                 onBack = { navController.popBackStack() },
+            )
+        }
+        composable<Route.TradeDetail> { backStackEntry ->
+            val args = backStackEntry.toRoute<Route.TradeDetail>()
+            TradeDetailScreen(
+                tradeId = args.tradeId,
+                onBack = { navController.popBackStack() },
+                onEdit = { id -> navController.navigate(Route.AddTrade(id)) },
             )
         }
     }
